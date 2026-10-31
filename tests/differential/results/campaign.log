@@ -1,0 +1,179 @@
+First disagreement:
+{
+  "trace_index": 2359,
+  "seed": "00000000000bdb29000000000000093700000000000bdb290000000000000937",
+  "config": {
+    "players": 6,
+    "stacks": [
+      350,
+      610,
+      960,
+      1480,
+      310,
+      370
+    ],
+    "button": 0,
+    "blinds": [
+      5,
+      10
+    ]
+  },
+  "canonical_deck": [
+    "Jc",
+    "5h",
+    "9s",
+    "6h",
+    "Jd",
+    "2h",
+    "Js",
+    "4s",
+    "2d",
+    "7c",
+    "4h",
+    "8h",
+    "6s",
+    "3c",
+    "Ac",
+    "Ah",
+    "Th",
+    "8d",
+    "2s",
+    "Td",
+    "7s",
+    "8s",
+    "Qs",
+    "2c",
+    "3s",
+    "3h",
+    "Kd",
+    "5c",
+    "Kc",
+    "4d",
+    "Ts",
+    "Tc",
+    "Kh",
+    "7h",
+    "3d",
+    "9d",
+    "4c",
+    "6c",
+    "Ad",
+    "Qc",
+    "5s",
+    "5d",
+    "Qh",
+    "9c",
+    "8c",
+    "As",
+    "Ks",
+    "Qd",
+    "9h",
+    "Jh",
+    "6d",
+    "7d"
+  ],
+  "actions": [
+    {
+      "actor": 3,
+      "action": "call"
+    },
+    {
+      "actor": 4,
+      "action": "call"
+    },
+    {
+      "actor": 5,
+      "action": "raise_to:368"
+    },
+    {
+      "actor": 0,
+      "action": "all_in"
+    },
+    {
+      "actor": 1,
+      "action": "call"
+    },
+    {
+      "actor": 2,
+      "action": "call"
+    },
+    {
+      "actor": 3,
+      "action": "call"
+    },
+    {
+      "actor": 4,
+      "action": "all_in"
+    },
+    {
+      "actor": 1,
+      "action": "check"
+    },
+    {
+      "actor": 2,
+      "action": "check"
+    },
+    {
+      "actor": 3,
+      "action": "check"
+    },
+    {
+      "actor": 5,
+      "action": "all_in"
+    }
+  ],
+  "our_final_stacks": [
+    0,
+    242,
+    592,
+    1112,
+    0,
+    0
+  ],
+  "pokerkit_final_stacks": [
+    0,
+    242,
+    592,
+    1112,
+    0,
+    0
+  ],
+  "note": "can_raise mismatch ours=False pk_min=12"
+}
+{
+  "hands_run": 100000,
+  "agreements": 99996,
+  "disagreements": 4,
+  "evaluator": {
+    "comparisons": 200000,
+    "mismatches": 0
+  },
+  "by_player_count": {
+    "2": {
+      "hands": 20000,
+      "agreements": 20000,
+      "disagreements": 0
+    },
+    "3": {
+      "hands": 20000,
+      "agreements": 20000,
+      "disagreements": 0
+    },
+    "4": {
+      "hands": 20000,
+      "agreements": 20000,
+      "disagreements": 0
+    },
+    "5": {
+      "hands": 20000,
+      "agreements": 20000,
+      "disagreements": 0
+    },
+    "6": {
+      "hands": 20000,
+      "agreements": 19996,
+      "disagreements": 4
+    }
+  }
+}
+EXIT:1

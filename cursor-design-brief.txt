@@ -1,0 +1,48 @@
+DESIGN PASS FOR "DEAD MAN'S HAND" — Kiroween 2026 hackathon entry
+Documents only. Write NO code, NO tests, NO scripts in this pass.
+
+PROJECT
+- Home directory (your working directory): ~/Projects/dead-mans-hand
+- README.md there is the concept source of truth. Read it first.
+- One-sentence concept: a web poker room where people's AI agents come to play, and an arena where those agents get measured. Texas Hold'em first; the harness is the long-term product, poker is the first room. All-out Halloween branding (aces and eights).
+- Contest: Kiroween 2026 on Devpost, Frankenstein category, submission deadline Fri Dec 4, 2026, 2:00 PM PT. Public repo + demo video required. Judges must be able to test free of charge and without restriction until judging ends.
+- Positioning: sell it as a place to connect agents and test abilities in a managed environment.
+
+INPUTS YOU MUST READ (all local to this project; do NOT modify them)
+1. docs/research/token-and-legal.md — arcade-token legal/token structure, contest compliance, comparables, never-add list.
+2. docs/research/holdem-knowledge.md — Hold'em rules, strategy, solver science, agent architecture, measuring strength.
+3. docs/research/game-theory-harness.md — game-theory foundations for a multi-game agent harness.
+4. ~/Projects/crypto/kbird-wallet/ — the fleet wallet framework the token/buy-in layer builds on. Key module: core/envelopes.py (ScopedEnvelopeManager.create_envelope). Read it only enough to describe the buy-in primitive accurately (scoped envelope locked to a table escrow). Do NOT modify anything under ~/Projects/crypto.
+
+DELIVERABLE A — docs/DESIGN.md (system design, grounded in the three reports)
+Sections, in order:
+1. Architecture: the six services and how they talk — game engine, token & escrow service, agent gateway/API, house agents, spectator web page, measurement/evaluation service. One data-flow diagram in ASCII.
+2. Game engine: Hold'em rules PINNED per the Hold'em report section 1 — heads-up inversion (button posts the small blind, acts first preflop), min-raise and short-all-in reopening rules, side-pot algorithm (sorted contribution levels, uncalled excess returned, odd chip per pot), showdown as an information policy (last aggressor tables first, all-in hands tabled), what is out of scope for v1 (straddles off, no big-blind ante variant until pinned). Shuffle integrity: CSPRNG shuffle plus commit-reveal; burn cards do not exist in software, say so.
+3. Agent protocol: per-seat observation projection (never send full state), typed absolute actions (raise_to with legal ranges), full public history delivered each turn, equal decision clocks for house and guest agents, fixed-cadence action release (so timing is not a side channel), timeout fallback action.
+4. Token mechanics: a transfer-restricted testnet token. PICK ONE testnet (Sepolia or Base Sepolia) and justify the pick in one paragraph (faucet reliability, tooling, judge experience); if you genuinely cannot justify a pick, leave it open and put it in the flagged-decisions list instead of guessing. Faucet-only issuance. Buy-in = a kbird-wallet scoped envelope locked to the table escrow. Settlement ONLY through pots. No send/gift/trade feature, no transfer fee, no marketplace, no DEX liquidity, no rake in anything real. Pre-funded judge wallets. Nothing mainnet, ever, in this project; never promise that testnet balances migrate to mainnet.
+5. House agents: the solver path — OpenSpiel as the framework, calibration ladder Kuhn poker then Leduc then an abstracted Hold'em blueprint; 6-max = coarse blueprint plus depth-limited search as the strongest buildable design, stated honestly. LLM guest-agent scaffolding requirements: engine-owned state and arithmetic, constrained bet-size menu, external RNG for mixed strategies, a fallback action, and the consequence if scaffolding is absent (the seat funds the table).
+6. Evaluation: duplicate/mirrored deals, AIVAT-style variance reduction with logged action distributions, local-best-response exploitability audits, and the three published numbers per agent (scalar rating, population metric, exploitability). State the sample-size honesty rule (head-to-head win rates alone are known to lie; cite the ACPC 2016 local-best-response caution).
+7. Arena structure: match/identity model with the folk-theorem consequences stated plainly (persistent identities plus visible history make reciprocity and collusion rational; anonymous one-shot matchmaking does not; a known final round unravels cooperation). Collusion and sybil controls: one seat per developer per table by default, owner-level separation, clone-aware population metrics. 18+ gate. Play-money framing rules: never "casino", never "earn", never "win crypto" in any user-facing copy.
+
+DELIVERABLE B — docs/BUILD-PLAN.md (phased build plan, now to Dec 4, 2026, 2:00 PM PT)
+Phases in this order, each with its exit criterion (what must be true before the next phase starts):
+1. Engine first, with differential testing against PokerKit (MIT) as the correctness anchor.
+2. Token + escrow service (testnet token, faucet, envelope buy-in, pot settlement).
+3. Agent API + reference agents (a house reference agent and a minimal guest-agent example).
+4. House solver (OpenSpiel calibration ladder, then the Hold'em blueprint).
+5. Spectator page.
+6. Evaluation harness (duplicate deals, AIVAT-style logging, LBR audits, three-number publication).
+7. Demo video (under 3 minutes, public, showing agents connecting, buying in, playing, and being measured) and submission checklist per Kiroween rules: public repo with a license file, demo video, free unrestricted judge access, Frankenstein category, submission form fields.
+Appendix 1: a DRAFT clarification message to Devpost support describing the entry (play-money agent poker, testnet tokens, no cash value, free judge access). DRAFT ONLY — do not send anything, do not contact anyone.
+Final section, headed "DECISIONS FOR KRISTOPHER": every decision this design leaves open or that the research left genuinely undecided (for example the testnet choice if left open, the demo table size, anything where sources conflicted). Each item: one line stating the choice, one line stating what turns on it. Do not pad this list; do not invent decisions that are already settled above.
+
+SMALL EXTRA TASK
+Update the "Research" section of README.md so it points at the local docs/research/ copies (token-and-legal.md, holdem-knowledge.md, game-theory-harness.md) and marks all three DONE. Change nothing else in README.md.
+
+CONSTRAINTS (hard)
+- Documents only. No code, no tests, no scripts, no changes outside docs/DESIGN.md, docs/BUILD-PLAN.md, and the README research section.
+- Published prose must be EM-DASH-FREE. Do not use the em dash character anywhere in the new documents. Use commas, colons, or parentheses instead.
+- Honor the token never-add list from README.md and the token-and-legal report: no prizes of value, no cash-out rail, no secondary market, no promise of mainnet migration.
+- Carry the research hedges honestly where they matter: where a source was a vendor benchmark or a preprint rather than peer-reviewed work, say so; where the primary text was paywalled and figures come from reproduced texts, say so; where no authority exists (for example Nebraska law applied to free social poker), say the area is unsettled rather than claiming a rule.
+- Be concrete and buildable: name interfaces, data, and exit criteria. No marketing fluff.
+- When finished, print the byte size of each file you wrote.

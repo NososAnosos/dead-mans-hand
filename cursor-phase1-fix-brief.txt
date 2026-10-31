@@ -1,0 +1,29 @@
+FIX BRIEF: Dead Man's Hand Phase 1, iteration 2. You wrote the Phase 1 code; the coordinator ran your pytest suite: 47 passed, 7 failed. Every failure was traced by hand against the pinned rules: SIX are bugs in your test/harness code, and the engine was correct in each case; the seventh is the same class. Fix ONLY tests/differential code listed below. Do NOT change engine/ unless you can prove an engine bug (none found). Write files only; the coordinator re-runs everything.
+
+1. tests/test_cards.py::test_high_card_ordering
+Both hands you chose contain a wheel straight (A-2-3-4-5), so evaluate7 correctly returns (4, 5) for both. Replace with genuine high-card hands and assert the category is CAT_HIGH for both:
+a = ["As","Kh","9d","8c","6s","3h","2d"], b = ["As","Qh","9d","8c","6s","3h","2d"], assert a > b (king kicker beats queen kicker).
+
+2. tests/test_raise_rights.py::test_unacted_player_keeps_raise_rights_after_short_all_in
+Your expectation min_raise_to == 70 is wrong under the pinned rule. UTG raised to 40 (increment 30 over the 10 BB). SB short all-in makes the current bet 50. Minimum raise = current bet + last full raise increment = 50 + 30 = 80. The engine's 80 is correct. Change the assert to 80 and fix the comment.
+
+3. tests/test_side_pots.py::test_odd_chip_to_left_of_button
+Your scenario's pot is 20, not 15 (the SB call adds 5), so it splits 10/10 and no odd chip exists. Rewrite the test as this scenario, which truly produces an odd chip:
+- 3 players, stacks [1000,1000,1000], button=0, blinds 5/10.
+- Deck prefix (deal order SB=seat1, BB=seat2, UTG=seat0, then repeat): any six hole cards not colliding with the board, then board "As","Kh","Qd","Jc","Ts" (broadway straight on the board; both live players play the board and tie).
+- Actions: seat0 (UTG) Call; seat1 (SB) Fold (his 5 is dead money); seat2 (BB) Check; then check down all streets (postflop first actor is seat2; both can always check).
+- Contributions: seat0 10, seat1 5, seat2 10; pot 25. Winners seat0 and seat2. Odd chip goes to the first winner left of the button: scanning clockwise from seat1, the first winner is seat2. Assert awards[2] == 13 and awards[0] == 12.
+
+4. tests/test_side_pots.py::test_multi_way_side_pots_by_levels
+Your board 9s 8s 7s 6d 5d is itself a 5-9 straight, so all three players play the board and tie; the engine's three-way split is correct. Change the board in the prefix to ["Qs","9d","8c","4h","7s"] (seat0 AA best, seat1 KK second, seat2 Q-high). Keep the rest of the test and its assertions unchanged.
+
+5. tests/test_side_pots.py::test_folded_players_chips_are_dead_money
+Same authoring error: board 9s 8d 7c 6h 5s is a 5-9 straight everyone plays. Change the board in the prefix to ["Qs","9d","8c","4h","7s"] so seat0's AA wins the whole 105. Keep the rest unchanged.
+
+6. tests/test_showdown_policy.py::test_last_aggressor_tables_first_beaten_mucks
+Your prefix contains duplicate cards (7h and 2c appear twice from a false start) and Hand correctly rejects the deck. Correct prefix for HU deal order seat0, seat1, seat0, seat1 with seat0 = Ah Ad and seat1 = 7h 2c, then the board: ["Ah","7h","Ad","2c","Ks","9d","5c","3h","8s"]. Keep the rest of the test logic (button calls, BB checks, check down to the river, BB checks, button bets, BB calls; assert seat0 revealed, seat1 mucked and absent from the public record, seat0 wins).
+
+7. tests/differential/run_differential.py::engine_deck_from_canonical
+The engine Hand requires a 52-card deck; removing the three burn positions yields 49. Build the engine deck as: holes + flop + turn + river + remaining stub (all from canonical L in order, skipping the three burn positions at 2n, 2n+4, 2n+6), then append the three burn cards at the very end. Result is 52 cards whose dealt prefix is identical to the canonical layout minus burns.
+
+After fixing, leave everything else as is. Do not edit docs/PHASE-1-REPORT.md (does not exist; the coordinator writes it). If you notice additional latent issues in the differential runner while fixing item 7, fix them and say so in your summary.

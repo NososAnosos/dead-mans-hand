@@ -1,0 +1,21 @@
+Phase 1 engine code is in place. Shell was blocked here, so the coordinator needs to run the suite.
+
+**Delivered**
+- `engine/` — `cards`, `shuffle`, `ruleset`, `actions`, `engine` (Hand state machine), `table` (dead-button), `__init__`
+- `pyproject.toml` — no runtime deps; pytest `testpaths=tests`
+- `tests/` — cards, shuffle, betting, raise rights, side pots, showdown policy, table, differential smoke
+- `tests/differential/run_differential.py` — PokerKit oracle, `--hands/--seed/--start/--out/--players/--evaluator`
+- `.kiro/specs/holdem-engine/tasks.md` — items 1–9 checked; item 10 left for the coordinator report
+
+**Pins worth knowing**
+- HU / 3→2: button/SB = previous BB (matches the brief’s transition note)
+- `min_raise_to` clamps to `max_raise_to` so short all-in raises match PokerKit’s min API
+- Canonical deck for diffs: burns stripped for our engine, fed explicitly to PokerKit
+
+**Coordinator next**
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/python -m tests.differential.run_differential --hands 60 --seed 42 --players 2,3,6
+```
+Send failures back and I’ll fix.
+EXIT:0

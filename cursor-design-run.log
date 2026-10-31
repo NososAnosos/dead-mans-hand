@@ -1,0 +1,13 @@
+Design pass is done. Documents only; no code.
+
+**Wrote**
+- `docs/DESIGN.md` — six-service architecture, pinned Hold'em rules, agent protocol, **Base Sepolia** token/escrow (kbird scoped envelope → table escrow), OpenSpiel house ladder, evaluation (duplicate / AIVAT / LBR / three numbers), arena + folk-theorem / collusion controls
+- `docs/BUILD-PLAN.md` — seven phases with exit criteria through Dec 4, draft Devpost clarification (not sent), **DECISIONS FOR KRISTOPHER** (7 open items)
+
+**README** Research section now points at the three local `docs/research/` files, all marked DONE. Nothing else in README changed.
+
+**Settled in design (not left open):** Base Sepolia; burn cards absent in software; buy-in = `ScopedEnvelopeManager.create_envelope` locked to escrow with `block_raw_transfers=True`; settlement pots-only; never-add list honored; Nebraska left explicitly unsettled.
+
+**Byte sizes**
+- `docs/DESIGN.md`: **25674** bytes
+- `docs/BUILD-PLAN.md`: **10307** bytes

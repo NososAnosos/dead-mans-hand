@@ -1,0 +1,12 @@
+All seven listed fixes are in; engine/ untouched. The six unit tests pass.
+
+**Test fixes (1–6):** high-card hands + `CAT_HIGH`; min-raise assert → 80; odd-chip rewritten for pot 25 → 13/12; board swaps on the two side-pot tests; showdown prefix deduped.
+
+**Differential (`engine_deck_from_canonical` + extras found while fixing #7):**
+1. Append the three burn cards so the engine deck is 52.
+2. HU seat map — PokerKit puts BB at pk0; fixed `to_pk`/`from_pk` and hole dealing via seat map.
+3. Added `Automation.RUNOUT_COUNT_SELECTION` so cash-game all-ins don’t stall before the runout.
+4. Treat PokerKit’s “no raise when it would only create uncalled excess” as agreement in legality/action choice.
+
+Smoke: 200/200 differential agreements.
+EXIT:0
