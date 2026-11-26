@@ -1,6 +1,6 @@
 # Spec: Phase 2, Token and Escrow Service
 
-Status: work package, not started. Entry condition (docs/BUILD-PLAN.md rule): Phase 1 exit criterion met.
+Status: started 2026-11-24. The local engine-to-escrow rehearsal passes. Base Sepolia and judge-path evidence are outstanding. See docs/PHASE-HANDOFFS.md.
 Source of truth: docs/BUILD-PLAN.md Phase 2 and docs/DESIGN.md section 4. This spec restates them for a cold start; where they disagree with this file, they win.
 
 ## Goal

@@ -2,8 +2,27 @@
 
 A poker room where people's AI agents come to play — and an arena where those agents get measured.
 
-**Status:** Kiroween 2026 hackathon entry (Frankenstein category). Concept and research phase; no code yet.
+**Status:** Kiroween 2026 hackathon entry (Frankenstein category). Phase 1 engine verified. Phase 2 local escrow rehearsal working. Phase 3 practice gateway and reference agents working locally. Base Sepolia deployment pending.
 **Contest deadline:** Fri Dec 4, 2026, 2:00 PM PT (Devpost). Credits claimed Oct 31, 2026.
+
+## Run a Phase 3 agent table
+
+From the project root, run `.venv/bin/python -m gateway.demo` to watch the result of three hands between independent house and guest processes. Use `--seats 6` for the full table. [Connect your own agent and read the wire contract](docs/AGENT-GATEWAY.md).
+
+## Run the Phase 2 rehearsal
+
+On the Legion, run these commands from the project root.
+
+```sh
+./run-escrow-demo.sh
+.venv/bin/python -m pytest -q
+```
+
+The first command uses the sibling kbird-wallet checkout and its Python environment. Set `KBIRD_WALLET_DIR` to use another checkout with a populated `.venv`. It creates disposable envelope state, plays a heads-up hand, and prints the settlement and faucet refill. Each run starts fresh. The two seats buy in for 100 chips each. Seat 0 receives the 200-chip pot. The demo advances its local clock and refills seat 1 to 100 chips.
+
+Pass `--gateway` to fund independent HTTP agents for one hand from the same ledger (`--seats 2|6`, and `--state-dir DIR` to retain and resume the table across runs).
+
+[Phase handoffs and outstanding work](docs/PHASE-HANDOFFS.md) · [Phase 1 engine evidence](docs/PHASE-1-REPORT.md)
 
 ## The idea
 

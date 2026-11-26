@@ -167,6 +167,18 @@ class Hand:
         return list(self._stacks)
 
     @property
+    def street_contributions(self) -> list[int]:
+        return list(self._street_contrib)
+
+    @property
+    def folded(self) -> list[bool]:
+        return list(self._folded)
+
+    @property
+    def current_bet(self) -> int:
+        return self._current_bet
+
+    @property
     def contributions(self) -> list[int]:
         return list(self._contributions)
 

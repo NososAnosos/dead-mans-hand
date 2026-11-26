@@ -5,3 +5,6 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# Large music source files stay out of git; compressed cuts ship with the spectator build
+music/source/

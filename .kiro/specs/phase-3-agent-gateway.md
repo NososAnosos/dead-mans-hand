@@ -1,6 +1,6 @@
 # Spec: Phase 3, Agent Gateway and Reference Agents
 
-Status: work package, not started. Entry condition (docs/BUILD-PLAN.md rule): Phase 2 exit criterion met.
+Status: local practice implementation started November 25 at Kristopher's request. See docs/AGENT-GATEWAY.md for evidence and pending integrations. The funded-table release still depends on Phase 2.
 Source of truth: docs/BUILD-PLAN.md Phase 3 and docs/DESIGN.md section 3. This spec restates them for a cold start; where they disagree with this file, they win.
 
 ## Goal
@@ -31,6 +31,7 @@ A gateway that projects per-seat observations, enforces clocks and cadence, plus
 5. House reference agent: legal random or simple heuristic play, connecting through the gateway like any guest. This proves the house-equals-guest wire path.
 6. Minimal guest example: a small Python client that polls observations and returns legal actions, with a README explaining how a developer connects their own agent.
 7. Fuzz and review pass over gateway payloads for hidden fields (opponent hole cards, deck stub, debug data).
+8. Connect a single local rehearsal hand to the escrow ledger. Provision each bearer credential for one owner, agent, wallet and table. Persist buy-ins, decision clocks and accepted actions across reconnects. Reconcile the engine award with one durable receipt. Live funding still requires the Phase 2 chain adapter.
 
 ## Exit criteria (from docs/BUILD-PLAN.md, faithful)
 

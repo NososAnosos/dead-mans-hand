@@ -5,6 +5,8 @@
 **Design reference:** `docs/DESIGN.md`.  
 **Rule:** no phase starts until the previous phase's exit criterion is met.
 
+Track current implementation, dependencies and evidence in [Phase handoffs](PHASE-HANDOFFS.md).
+
 Calendar pressure is real (~5 weeks). Prefer a correct engine and a free judge path over polishing every house-agent frontier claim.
 
 ---
