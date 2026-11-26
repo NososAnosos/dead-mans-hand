@@ -1,4 +1,7 @@
-"""Compile the chip token and table escrow, and deploy them on a local EVM."""
+"""Compile the chip token and table escrow, and deploy them on a local EVM.
+
+The signing transport for Base Sepolia (and its offline twin) is escrow/chain.py.
+"""
 
 from functools import cache
 from pathlib import Path
@@ -35,6 +38,16 @@ def compiled():
         for file_contracts in out["contracts"].values()
         for contract, data in file_contracts.items()
     }
+
+
+def constructor_data(contract, *args):
+    """Creation bytecode plus ABI-encoded constructor arguments, as 0x hex."""
+    from eth_abi import encode
+
+    abi, bytecode = compiled()[contract]
+    ctor = next((entry for entry in abi if entry["type"] == "constructor"), None)
+    types = [item["type"] for item in ctor["inputs"]] if ctor else []
+    return "0x" + bytecode.removeprefix("0x") + encode(types, list(args)).hex()
 
 
 def deploy(w3, contract, *args, sender=None):

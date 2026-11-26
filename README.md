@@ -22,6 +22,10 @@ The first command uses the sibling kbird-wallet checkout and its Python environm
 
 Pass `--gateway` to fund independent HTTP agents for one hand from the same ledger (`--seats 2|6`, and `--state-dir DIR` to retain and resume the table across runs).
 
+## Phase 2 on Base Sepolia (testnet only)
+
+The deploy, judge-wallet and live exit-rehearsal tooling targets Base Sepolia (chain 84532) and refuses every other chain. Follow [RUNBOOK-phase2-live.md](RUNBOOK-phase2-live.md) for the exact commands. Public addresses and evidence land in [deployments/](deployments/). Keys stay in the gitignored, mode 0600 `.env` and `.judge-wallets.env`.
+
 [Phase handoffs and outstanding work](docs/PHASE-HANDOFFS.md) · [Phase 1 engine evidence](docs/PHASE-1-REPORT.md)
 
 ## The idea

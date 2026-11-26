@@ -13,21 +13,25 @@ from pathlib import Path
 from engine.actions import AllIn, Call
 from escrow.ledger import BuyIn, Escrow
 
-# Local fixture address only. The rehearsal has no RPC transport.
+# Local fixture address only. This offline rehearsal has no RPC transport; the
+# Base Sepolia exit rehearsal (escrow/live.py) passes the deployed escrow address.
 ESCROW_ADDRESS = "0x" + "ec" * 20
 
 
-def open_buy_in(manager, table: str, wallet: str, chips: int) -> BuyIn:
-    envelope = manager.create_envelope(
-        label=f"dmh-buyin-{table}-{wallet}", mode="agent_yolo",
-        max_tx_usd=chips, max_spend_usd=chips, ttl_seconds=3600,
-        allowed_chains=["base"], allowed_contracts=[ESCROW_ADDRESS],
-        block_raw_transfers=True, auto_sweep_on_expiry=True, parent_evm_address=wallet,
-    )
-    decision = manager.evaluate_policy(envelope["id"], "base", ESCROW_ADDRESS, chips, "buy_in")
-    if not decision["allowed"] or decision["requires_human_approval"]:
-        raise ValueError("envelope did not authorize the local buy-in")
-    return BuyIn(table, wallet, envelope["id"], chips, envelope["expires_at"])
+def open_buy_in(manager, table: str, wallet: str, chips: int, escrow_address: str = ESCROW_ADDRESS) -> BuyIn:
+    """Local (ledger-only) buy-in: one escrow-locked envelope, authorized through the DMH guard.
+
+    The guard enforces the escrow allowlist for every action type (audit P1-1)
+    and raises ``EnvelopeDenied`` (a ``ValueError``) on any denial. The local
+    ledger's single-use envelope table consumes the envelope when the hand is
+    played. The on-chain path in ``escrow/live.py`` also records the spend.
+    """
+    from escrow.authorize import POLICY_CHAIN, EnvelopeGuard, buy_in_scope
+
+    guard = EnvelopeGuard(manager)
+    scope = buy_in_scope(guard, table, wallet, chips, escrow_address)
+    guard.authorize(scope.id, chain=POLICY_CHAIN, target=escrow_address, amount=chips, action_type="buy_in")
+    return BuyIn(table, wallet, scope.id, chips, scope.expires_at)
 
 
 def main() -> None:

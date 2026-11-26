@@ -8,3 +8,11 @@ build/
 
 # Large music source files stay out of git; compressed cuts ship with the spectator build
 music/source/
+
+# Secrets: house wallet (.env) and judge wallet keys. Testnet only, never committed.
+.env
+.env.*
+*.env
+.judge-wallets.env
+.*.env.tmp-*
+*.key

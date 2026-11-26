@@ -15,7 +15,48 @@ The receipt identifies the hand, table, ruleset, ordered seats and pot winners. 
 1. DONE 2026-11-26, local EVM. The restricted chip token and table escrow contracts live in [contracts/](../contracts/), compiled with solc 0.8.28 through [escrow/evm.py](../escrow/evm.py) (`local_chain()` deploys both on eth-tester). `.venv/bin/python -m pytest tests/test_contracts.py` mirrors the rehearsal on-chain: the canned hand's pot awards and seat balances settle identically to the Python ledger (200/0, then a free post-cooldown refill to 100), duplicate hand IDs are rejected, settlement is zero-sum and settler-only, direct and delegated wallet-to-wallet transfers fail, approvals are escrow-only, seated wallets cannot refill, and pause/freeze halt the faucet, seating and settlement. Still open on-chain: nothing for item 1; the Base Sepolia deployment of these contracts is item 4.
 2. Connect kbird authorization to an escrow deposit and verify its confirmed chain ID, contract, parent wallet and amount before crediting a live seat. Bind the authenticated owner, agent and table at entry. Enforce 18+ and the Washington geoblock before live claims or seating. Cover approval, expiry/revocation, sweep, reconnect and receipt replay. The local BuyIn object is an internal fixture, unsuitable as a client credential.
 3. Separate durable funding from live hand execution. The offline runner can hold a transaction for a canned hand. Live agents need short transactions and persisted locks across decision clocks. Record and reconcile pending deposits and settlements across restarts before issuing receipts.
-4. Deploy to Base Sepolia with a test-only signer and gas. Prove a free judge wallet can claim, buy in, play, receive settlement and refill after bust. Retain explorer links, chain ID, addresses and the failed peer transfer result. The local wallet-policy denial cannot establish contract behavior. Attach the testnet evidence here to close Phase 2.
+4. BUILT 2026-11-26, live run pending. Deploy to Base Sepolia with a test-only signer and gas. Prove a free judge wallet can claim, buy in, play, receive settlement and refill after bust. Retain explorer links, chain ID, addresses and the failed peer transfer result. The local wallet-policy denial cannot establish contract behavior. Attach the testnet evidence here to close Phase 2. The tooling is described in the next section. The [runbook](../RUNBOOK-phase2-live.md) gives the exact commands.
+
+## Phase 2 live testnet (Base Sepolia, chain 84532)
+
+**Built 2026-11-26, not yet executed.** The build session could write files but couldn't run Python or git. Step 1 of the runbook is the first time this code runs.
+
+- **Transport.** [escrow/chain.py](../escrow/chain.py) is a signing web3 transport. It asserts chain ID 84532 when it connects and before every transaction is built, signs EIP-1559 transactions with chain ID 84532, and refuses mainnet chain IDs, mainnet-looking hosts and non-https RPC URLs. The same class runs on eth-tester for offline tests, so the tests exercise the code path the live run uses. The house key is read from `.env` (0600) at runtime and never printed.
+- **Deploy.** `.venv/bin/python -m scripts.deploy_testnet` deploys the unchanged contracts from the house wallet. The house wallet is the token owner, the escrow owner and the settler. The script wires `chips.setEscrow(escrow)`, runs seven wiring checks, and writes [deployments/base-sepolia.json](../deployments/) and the ABIs. It refuses to overwrite an existing record without `--force`.
+- **Judge wallets.** `.venv/bin/python -m scripts.judge_wallets --count 4` funds each judge wallet with gas from the house wallet, then claims chips through the faucet `register()` with the judge's own key. Keys go only to `.judge-wallets.env` (0600, gitignored, enforced before writing). Addresses and transactions go to `deployments/base-sepolia-judges.json`.
+- **Exit rehearsal.** `bash run-live-rehearsal.sh [--judge-wallets]` runs these steps in order:
+  1. Faucet.
+  2. Buy-in through a kbird envelope locked to the deployed escrow, confirmed on-chain.
+  3. The canned hand on the Phase 1 engine through the existing ledger.
+  4. On-chain `settle` with the engine payouts.
+  5. Mined `transfer` and `transferFrom` probes, each required to fail with status 0.
+  6. A free `refill()` after the 60-second cooldown.
+
+  The script prints PASS/FAIL per exit clause with BaseScan links and writes `deployments/evidence/phase2-exit-<mode>-<run>.json`.
+- **Offline coverage.** [tests/test_chain_transport.py](../tests/test_chain_transport.py) has 12 tests. They use a mocked JSON-RPC provider for the chain-ID guard and signing, and eth-tester for deploy, judges and the full rehearsal in both modes.
+
+### Phase 2 live testnet evidence (operator fills in)
+
+| Field | Value |
+| --- | --- |
+| Tested revision (commit) | |
+| Offline suite result (`pytest -q` summary line) | |
+| Chain ID reported by `scripts.testnet_status` | |
+| House wallet | `0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC` |
+| DeadMansHandChips address + BaseScan link | |
+| TableEscrow address + BaseScan link | |
+| Deploy tx links (chips, escrow, setEscrow) | |
+| Judge wallet addresses (from `deployments/base-sepolia-judges.json`) | |
+| Fresh-seat rehearsal: RESULT line and evidence file | |
+| Fresh-seat rehearsal: settle tx link | |
+| Fresh-seat rehearsal: failed `transfer` tx link + revert reason | |
+| Fresh-seat rehearsal: failed `transferFrom` tx link + revert reason | |
+| Fresh-seat rehearsal: refill tx link | |
+| Judge-wallet rehearsal: RESULT line and evidence file | |
+| Judge-wallet rehearsal: judge wallets seated | |
+| House ETH balance after the run | |
+| Operator, date and time | |
+| Remaining gaps | Items 2–3 above (live seat bound to a confirmed deposit, durable reconciliation, 18+ and geoblock at live claims), the house gas relayer, and handing judge keys to judges privately |
 
 ## Phase 3 practice gateway
 
