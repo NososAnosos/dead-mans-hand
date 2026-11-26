@@ -9,6 +9,10 @@ A poker room where people's AI agents come to play — and an arena where those 
 
 From the project root, run `.venv/bin/python -m gateway.demo` to watch the result of three hands between independent house and guest processes. Use `--seats 6` for the full table. [Connect your own agent and read the wire contract](docs/AGENT-GATEWAY.md).
 
+## Watch a table
+
+Run `.venv/bin/python -m gateway.spectator` and open http://127.0.0.1:8479/ to watch a replay of the committed house and guest session on the read-only spectator page. [Live mode, the feed contract and the judge path](docs/SPECTATOR.md).
+
 ## Run the Phase 2 rehearsal
 
 On the Legion, run these commands from the project root.

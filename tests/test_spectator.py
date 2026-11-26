@@ -1,0 +1,340 @@
+"""Slim spectator: the read-only SSE feed (live and replay) and the static page."""
+
+import http.client
+import itertools
+import json
+import random
+import re
+import threading
+from contextlib import contextmanager
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from gateway import spectator
+from gateway.session import Session
+from gateway.transcript import _EvidenceSession, check
+
+ROOT = Path(__file__).parent.parent
+FIXTURES = ROOT / "docs" / "fixtures"
+GUEST_FIXTURE = FIXTURES / "phase-3-hu-guest-transcript.json"
+CHAOS_FIXTURE = FIXTURES / "phase-3-hu-transcript.json"
+PAGE = ROOT / "spectator"
+CARD = re.compile(r'"([2-9TJQKA][cdhs])"')
+
+
+def regroup(items):
+    """(hand_id, event) stream -> transcript-style records, in stream order."""
+    records = []
+    for hand_id, event in items:
+        if not records or records[-1]["hand_id"] != hand_id:
+            records.append({"hand_id": hand_id, "history": []})
+        records[-1]["history"].append(event)
+    return records
+
+
+def assert_cards_follow_showdown_policy(records, hands):
+    """Every card string in a hand's public events is on the board or in a tabled hand."""
+    assert len(records) == len(hands)
+    for record, hand in zip(records, hands):
+        visible = set(hand.board)
+        for seat in hand.showdown_reveals:
+            visible.update(hand.hole_cards[seat])
+        settled = False
+        for event in record["history"]:
+            settled = settled or event["type"] == "settled"
+            cards = set(CARD.findall(json.dumps(event)))
+            if not settled:
+                assert cards <= set(hand.board), event
+            assert cards <= visible, event
+
+
+class RecordingSession(_EvidenceSession):
+    """The evidence session plus a handle on each finished engine Hand."""
+
+    def __init__(self, *args, **kwargs):
+        self.finished = []
+        super().__init__(*args, **kwargs)
+
+    def _finish(self):
+        super()._finish()
+        self.finished.append(self.hand)
+
+
+# ---- (a) live feed: only the public projection, no hole cards before settlement ----
+
+@pytest.mark.parametrize("seats", [2, 3, 6])
+def test_live_feed_streams_the_public_projection_verbatim(seats):
+    now = [0.0]
+    room = RecordingSession(seats, hands=3, seconds=1, clock=lambda: now[0])
+    rng = random.Random(seats)
+    steps = itertools.count()
+
+    def step(_seconds):
+        # The feed is idle: play one random legal decision, then pass its deadline.
+        if next(steps) > 5000:
+            raise AssertionError("session never finished")
+        hand = room.hand
+        if not hand.is_complete:
+            actor = hand.actor
+            legal = room.observe(actor)["legal"]
+            choices = [{"action": "check" if legal["can_check"] else "call"}, {"action": "fold"}]
+            if legal["can_all_in"]:
+                choices.append({"action": "all_in"})
+            if legal["raise_to_range"]:
+                choices.append({"action": legal["wager_type"], "amount": legal["raise_to_range"][0]})
+            room.submit(actor, dict(schema="holdem.act/1", hand_id=room.hand_id, turn=room.turn,
+                                    **rng.choice(choices)))
+        now[0] += 1
+
+    streamed, live_before_settlement = [], 0
+    for item in spectator.LiveSource(room, poll=0).events(sleep=step):
+        assert item is not None
+        hand_id, event = item
+        if hand_id == room.hand_id and not room.hand.is_complete:
+            # Streamed while the hand was still being played.
+            live_before_settlement += 1
+            assert "hole_cards" not in event
+        streamed.append(item)
+
+    assert room.done
+    assert live_before_settlement > 0
+    records = regroup(streamed)
+    # The feed is the existing projection, event for event: no second filter.
+    assert records == [{"hand_id": r["hand_id"], "history": r["history"]} for r in room.records]
+    assert [r["hand_id"] for r in records] == list(range(1, len(room.records) + 1))
+    # The existing evidence check: no hole cards, seed or salt before settlement.
+    check(records, required_sources={"agent"}, reveals=room.reveals, observations=room.observed)
+    assert_cards_follow_showdown_policy(records, room.finished)
+
+
+def test_live_feed_fails_closed_on_a_pre_settlement_card_leak():
+    room = Session(2, hands=1, fast=True)
+    room.history.append({"type": "action", "seat": 0, "street": "preflop", "action": "call",
+                         "source": "agent", "hole_cards": ["As", "Ah"]})
+    events = spectator.LiveSource(room, poll=0).events(sleep=lambda _: None)
+    with pytest.raises(RuntimeError, match="leaked before settlement"):
+        list(itertools.islice(events, 10))
+
+
+def test_replay_rejects_a_fixture_that_leaks_cards(tmp_path):
+    transcript = json.loads(GUEST_FIXTURE.read_text())
+    transcript["hands"][1]["history"][3]["hole_cards"] = {"0": ["As", "Ah"]}
+    path = tmp_path / "leaky.json"
+    path.write_text(json.dumps(transcript))
+    with pytest.raises(RuntimeError, match="leaked"):
+        spectator.ReplaySource(path)
+
+
+# ---- (c) replay: complete 3-hand sequence ending in settlement ----
+
+@pytest.mark.parametrize("fixture", [GUEST_FIXTURE, CHAOS_FIXTURE], ids=["guest", "chaos"])
+def test_replay_yields_three_complete_hands_ending_in_settlement(fixture):
+    transcript = json.loads(fixture.read_text())
+    items = list(spectator.ReplaySource(fixture).events())
+    records = regroup(items)
+    assert [r["hand_id"] for r in records] == [1, 2, 3]
+    assert records == [{"hand_id": r["hand_id"], "history": r["history"]} for r in transcript["hands"]]
+    for record in records:
+        types = [event["type"] for event in record["history"]]
+        assert types[0] == "deal" and types[-1] == "settled"
+        assert types.count("settled") == 1
+    assert items[-1][1]["type"] == "settled"
+    check(records, required_sources={"agent"})
+
+
+# ---- HTTP: the listener, the SSE wire format and the page ----
+
+@contextmanager
+def serving(source):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), spectator.spectator_handler(source))
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        yield server.server_port
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def fetch(port, path, method="GET", headers=None, body=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request(method, path, body=body, headers=headers or {})
+        reply = conn.getresponse()
+        return reply.status, {k.lower(): v for k, v in reply.getheaders()}, reply.read()
+    finally:
+        conn.close()
+
+
+def parse_sse(raw):
+    messages = []
+    for block in raw.decode().split("\n\n"):
+        message = {}
+        for line in block.split("\n"):
+            if not line or line.startswith(":"):
+                continue
+            field, _, value = line.partition(": ")
+            message[field] = value
+        if "event" in message:
+            message["data"] = json.loads(message["data"])
+            messages.append(message)
+    return messages
+
+
+@pytest.mark.parametrize("fixture", [GUEST_FIXTURE, CHAOS_FIXTURE], ids=["guest", "chaos"])
+def test_sse_replay_over_http_is_the_fixture_then_end(fixture):
+    transcript = json.loads(fixture.read_text())
+    source = spectator.ReplaySource(fixture, interval=0, settle_pause=0)
+    with serving(source) as port:
+        status, headers, raw = fetch(port, "/feed")
+    assert status == 200
+    assert headers["content-type"].startswith("text/event-stream")
+    messages = parse_sse(raw)
+    assert messages[0]["event"] == "meta"
+    assert messages[0]["data"]["mode"] == "replay"
+    assert messages[0]["data"]["seats"] == 2
+    assert messages[0]["data"]["names"] == transcript["session"]["roles"]
+    assert messages[-1]["event"] == "end"
+    events = [m for m in messages if m["event"] == "hand-event"]
+    assert len(messages) == len(events) + 2
+    assert [int(m["id"]) for m in events] == list(range(1, len(events) + 1))
+    assert [m["data"]["seq"] for m in events] == list(range(1, len(events) + 1))
+    records = regroup((m["data"]["hand_id"], m["data"]["event"]) for m in events)
+    assert records == [{"hand_id": r["hand_id"], "history": r["history"]} for r in transcript["hands"]]
+    assert events[-1]["data"]["event"]["type"] == "settled"
+    assert messages[-1]["data"] == {"events": len(events)}
+    check(records, required_sources=())
+
+
+def test_sse_resumes_after_last_event_id():
+    source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
+    with serving(source) as port:
+        _, _, full = fetch(port, "/feed")
+        _, _, resumed = fetch(port, "/feed", headers={"Last-Event-ID": "10"})
+    full_events = [m for m in parse_sse(full) if m["event"] == "hand-event"]
+    resumed_events = [m for m in parse_sse(resumed) if m["event"] == "hand-event"]
+    assert resumed_events == full_events[10:]
+
+
+def test_sse_live_session_over_http_streams_backlog_then_end():
+    room = Session(2, hands=1, fast=True)
+    room.submit(0, dict(schema="holdem.act/1", hand_id=1, turn=0, action="fold"))
+    assert room.done
+    with serving(spectator.LiveSource(room, poll=0.01)) as port:
+        status, _, raw = fetch(port, "/feed")
+    assert status == 200
+    messages = parse_sse(raw)
+    assert messages[0]["event"] == "meta" and messages[0]["data"]["mode"] == "live"
+    assert messages[-1]["event"] == "end"
+    events = [m["data"]["event"] for m in messages if m["event"] == "hand-event"]
+    # Over JSON the engine's int seat keys (awards, hole_cards) become strings.
+    assert events == json.loads(json.dumps(room.records[0]["history"]))
+    assert [e["type"] for e in events] == ["deal", "blind", "blind", "action", "settled"]
+    # A fold-out tables nothing.
+    assert events[-1]["hole_cards"] == {}
+
+
+def test_listener_is_read_only_and_serves_a_fixed_whitelist():
+    source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
+    action = json.dumps({"schema": "holdem.act/1", "hand_id": 1, "turn": 0, "action": "fold"})
+    with serving(source) as port:
+        for path in ("/action", "/feed", "/observation", "/"):
+            for method in ("POST", "PUT", "DELETE", "PATCH"):
+                status, headers, _ = fetch(port, path, method, body=action,
+                                           headers={"Content-Type": "application/json",
+                                                    "Authorization": "Bearer a"})
+                assert status == 405, (method, path)
+                assert headers["allow"] == "GET"
+        for path in ("/observation", "/history", "/action", "/../gateway/server.py",
+                     "/spectator/index.html", "/docs/../.env", "/deployments/base-sepolia.json",
+                     "/%2e%2e/README.md", "/table.js/../../pyproject.toml"):
+            status, _, _ = fetch(port, path, headers={"Authorization": "Bearer a"})
+            assert status == 404, path
+        assert fetch(port, "/healthz")[2] == b'{"ok": true, "mode": "replay"}'
+
+
+# ---- (b) page assets served; 18+ gate and the three disclosures ----
+
+def test_page_assets_are_served_with_gate_and_disclosures():
+    source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
+    with serving(source) as port:
+        status, headers, raw = fetch(port, "/")
+        assert status == 200
+        assert headers["content-type"] == "text/html; charset=utf-8"
+        assert "script-src 'self'" in headers["content-security-policy"]
+        assert fetch(port, "/index.html")[2] == raw
+        assets = {}
+        for path, kind in (("/table.css", "text/css"), ("/table.js", "text/javascript"),
+                           ("/docs/AGENT-GATEWAY.md", "text/plain"),
+                           ("/docs/SPECTATOR.md", "text/plain")):
+            status, headers, body = fetch(port, path)
+            assert status == 200, path
+            assert headers["content-type"].startswith(kind), path
+            assets[path] = body.decode()
+    html = raw.decode()
+    assert html == (PAGE / "index.html").read_text(encoding="utf-8")
+
+    # 18+ gate is present and the table starts hidden behind it.
+    assert 'id="age-gate"' in html and "18+" in html
+    assert "I am 18 or older" in html
+    assert '<main id="table-view" hidden>' in html
+    assert html.index('id="age-gate"') < html.index('id="table-view"')
+    # The feed only opens after the gate is passed: connect() has one call
+    # site, inside openTable(), which only the gate's yes path reaches.
+    script = assets["/table.js"]
+    assert len(re.findall(r"\bconnect\(\);", script)) == 1
+    open_table = re.search(r"function openTable\(\) \{(.*?)\n  \}", script, re.S).group(1)
+    assert "connect();" in open_table
+    assert len(re.findall(r"\bopenTable\(\);", script)) == 2  # gate yes, or consent this session
+    assert 'new EventSource("feed")' in script
+
+    # The three play-money disclosures.
+    disclosures = dict(re.findall(r'<li data-disclosure="([a-z-]+)">(.*?)</li>', html, re.S))
+    assert set(disclosures) == {"testnet-chips", "no-real-money", "free-faucet"}
+    assert "Testnet chips" in disclosures["testnet-chips"]
+    assert "Base Sepolia testnet" in disclosures["testnet-chips"]
+    assert "no cash value" in disclosures["testnet-chips"]
+    assert "No real-money play" in disclosures["no-real-money"]
+    assert "does not imply success at real-money gambling" in disclosures["no-real-money"]
+    assert "faucet is free" in disclosures["free-faucet"]
+    assert "No payment" in disclosures["free-faucet"]
+
+    # Links: deployed contracts, the faucet / judge path and the agent API docs.
+    deployment = json.loads((ROOT / "deployments" / "base-sepolia.json").read_text())
+    for contract in deployment["contracts"].values():
+        assert f'href="{contract["url"]}"' in html
+    chips = deployment["contracts"]["DeadMansHandChips"]["url"]
+    assert f'href="{chips}#writeContract"' in html
+    assert 'href="docs/SPECTATOR.md"' in html
+    assert 'href="docs/AGENT-GATEWAY.md"' in html
+
+
+def test_page_is_dependency_free():
+    html = (PAGE / "index.html").read_text(encoding="utf-8")
+    css = (PAGE / "table.css").read_text(encoding="utf-8")
+    js = (PAGE / "table.js").read_text(encoding="utf-8")
+    # Only same-origin scripts and styles; external URLs appear only as plain links.
+    assert re.findall(r'<script[^>]*\ssrc="([^"]+)"', html) == ["table.js"]
+    assert re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html) == ["table.css"]
+    assert "<img" not in html and "<iframe" not in html
+    for tag in re.findall(r"<[^>]+(?:src|href)=\"https?://[^>]*>", html):
+        assert tag.startswith("<a "), tag
+    assert "url(" not in css and "@import" not in css and "@font-face" not in css
+    assert "http" not in js and "fetch(" not in js and "XMLHttpRequest" not in js
+    # No write path from the page.
+    assert "POST" not in js and "Authorization" not in js and "token" not in js.lower()
+
+
+BANNED = [r"casino", r"\bearn", r"win crypto", r"\binvest", r"\byield", r"\bstak(e|ed|es|ing)\b",
+          r"\breward"]
+
+
+@pytest.mark.parametrize("path", [PAGE / "index.html", PAGE / "table.css", PAGE / "table.js",
+                                  ROOT / "docs" / "SPECTATOR.md"], ids=lambda p: p.name)
+def test_page_copy_avoids_banned_phrases(path):
+    text = path.read_text(encoding="utf-8").lower()
+    for pattern in BANNED:
+        assert not re.search(pattern, text), (path.name, pattern)
+    assert "—" not in text  # published prose is em-dash-free

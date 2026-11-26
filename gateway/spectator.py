@@ -1,0 +1,364 @@
+"""Read-only spectator feed and page server.
+
+A separate HTTP listener that serves the static page under spectator/ and one
+server-sent events stream, /feed. The stream carries the session's existing
+public projection verbatim: the per-hand `history` list that Session builds
+(deal, blinds, released actions, board cards) and the `settled` event built
+from Hand.public_record(), so hole cards appear only as the showdown policy
+tables them. Nothing here builds a second projection or filters events.
+
+Why a standalone listener rather than a route on gateway.server: every route on
+the gateway handler is seat-token authenticated and two of them are private
+(the seat's own observation and action submission). A spectator listener built
+from its own handler class has no code path to those routes or to seat tokens:
+it accepts GET only, answers a fixed whitelist of paths, and reads the session
+only through Session.public_hands() and the public `history` list under the
+table lock. Live mode runs the unchanged gateway handler on a loopback-only
+port for the agents and this listener on its own port, in one process.
+
+Feed sources:
+  ReplaySource  a committed transcript fixture (docs/fixtures/*.json), checked
+                with gateway.transcript.check before any event is served.
+  LiveSource    a running Session; streams the in-progress hand as actions are
+                released, then each settlement.
+
+Both sources pass through `guard`, which fails closed (ends the stream with an
+error) if a pre-settlement event ever carries hole cards.
+"""
+
+import argparse
+import itertools
+import json
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from copy import deepcopy
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from gateway.transcript import check
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_FIXTURE = ROOT / "docs" / "fixtures" / "phase-3-hu-guest-transcript.json"
+DEFAULT_PORT = 8479
+
+# Exact paths only. Nothing outside this table is ever read from disk.
+STATIC = {
+    "/": ("spectator/index.html", "text/html; charset=utf-8"),
+    "/index.html": ("spectator/index.html", "text/html; charset=utf-8"),
+    "/table.css": ("spectator/table.css", "text/css; charset=utf-8"),
+    "/table.js": ("spectator/table.js", "text/javascript; charset=utf-8"),
+    "/docs/AGENT-GATEWAY.md": ("docs/AGENT-GATEWAY.md", "text/plain; charset=utf-8"),
+    "/docs/SPECTATOR.md": ("docs/SPECTATOR.md", "text/plain; charset=utf-8"),
+}
+
+PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+               "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def guard(items):
+    """Pass (hand_id, event) items through; None items are idle heartbeats.
+
+    Raises RuntimeError if any event before its hand's settlement carries
+    hole cards. This asserts the existing projection; it never edits events.
+    """
+    current, settled = None, False
+    for item in items:
+        if item is not None:
+            hand_id, event = item
+            if hand_id != current or event.get("type") == "deal":
+                current, settled = hand_id, False
+            if event.get("type") == "settled":
+                settled = True
+            elif "hole_cards" in event and not settled:
+                raise RuntimeError(f"private cards leaked before settlement in hand {hand_id}")
+        yield item
+
+
+class ReplaySource:
+    """Streams a committed transcript's public hand histories."""
+
+    mode = "replay"
+
+    def __init__(self, transcript, interval=1.2, settle_pause=4.0, loop=False, label=None):
+        if isinstance(transcript, (str, Path)):
+            path = Path(transcript)
+            label = label or path.name
+            transcript = json.loads(path.read_text())
+        hands = transcript["hands"]
+        # The same evidence check the generator and tests use: no hole cards in
+        # any event before that hand's settlement. No action-source requirement.
+        check(hands, required_sources=())
+        for record in hands:
+            history = record["history"]
+            if not history or history[0]["type"] != "deal" or history[-1]["type"] != "settled":
+                raise RuntimeError(f"hand {record['hand_id']} is not a complete deal-to-settlement history")
+        self.hands = hands
+        self.session = transcript.get("session") or {}
+        self.interval = interval
+        self.settle_pause = settle_pause
+        self.loop = loop
+        self.label = label or "transcript"
+
+    def meta(self):
+        seats = self.session.get("seats") or len(self.hands[0]["history"][0]["stacks"])
+        return {"mode": self.mode, "source": self.label, "seats": seats,
+                "names": self.session.get("roles"), "loop": self.loop}
+
+    def pause_after(self, event):
+        return self.settle_pause if event["type"] == "settled" else self.interval
+
+    def events(self, sleep=time.sleep):
+        def items():
+            for _ in itertools.count() if self.loop else range(1):
+                for record in self.hands:
+                    for event in record["history"]:
+                        yield record["hand_id"], event
+        return guard(items())
+
+
+class LiveSource:
+    """Streams a running Session's public history as actions are released."""
+
+    mode = "live"
+
+    def __init__(self, session, poll=0.1, heartbeat=15.0, names=None, label="gateway session"):
+        self.session = session
+        self.poll = poll
+        self.heartbeat = heartbeat
+        self.names = list(names) if names else None
+        self.label = label
+
+    def meta(self):
+        with self.session.lock:
+            seats = len(self.session.hand.config.stacks)
+        return {"mode": self.mode, "source": self.label, "seats": seats,
+                "names": self.names, "loop": False}
+
+    def pause_after(self, event):
+        return 0
+
+    def events(self, sleep=time.sleep):
+        return guard(self._poll(sleep))
+
+    def _poll(self, sleep):
+        session = self.session
+        next_hand, pos, idle = 1, 0, 0.0
+        while True:
+            with session.lock:
+                # public_hands() advances the release clock exactly as a
+                # /history request would; history is the list every seat's
+                # observation already carries.
+                records = session.public_hands()
+                current, history, done = session.hand_id, deepcopy(session.history), session.done
+            fresh = []
+            for record in records:
+                if record["hand_id"] == next_hand:
+                    fresh.extend((next_hand, event) for event in record["history"][pos:])
+                    next_hand, pos = next_hand + 1, 0
+            if current == next_hand:
+                fresh.extend((current, event) for event in history[pos:])
+                pos = len(history)
+            yield from fresh
+            if done and current < next_hand:
+                return
+            if fresh:
+                idle = 0.0
+                continue
+            sleep(self.poll)
+            idle += self.poll
+            if self.heartbeat and idle >= self.heartbeat:
+                idle = 0.0
+                yield None
+
+
+def spectator_handler(source, root=ROOT, sleep=time.sleep):
+    """Handler class for the read-only listener. GET only, fixed paths."""
+
+    class SpectatorHandler(BaseHTTPRequestHandler):
+        server_version = "DeadMansHandSpectator/1"
+        timeout = 30
+
+        def log_message(self, format, *args):
+            pass
+
+        def headers_common(self, content_type, length=None):
+            self.send_header("Content-Type", content_type)
+            if length is not None:
+                self.send_header("Content-Length", str(length))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+
+        def reply(self, status, data):
+            raw = json.dumps(data, allow_nan=False).encode()
+            self.send_response(status)
+            self.headers_common("application/json", len(raw))
+            if status == 405:
+                self.send_header("Allow", "GET")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if path == "/feed":
+                return self.stream()
+            if path == "/healthz":
+                return self.reply(200, {"ok": True, "mode": source.mode})
+            if path not in STATIC:
+                return self.reply(404, {"error": "unknown route"})
+            name, content_type = STATIC[path]
+            try:
+                raw = (root / name).read_bytes()
+            except OSError:
+                return self.reply(404, {"error": "asset missing"})
+            self.send_response(200)
+            self.headers_common(content_type, len(raw))
+            if content_type.startswith("text/html"):
+                self.send_header("Content-Security-Policy", PAGE_POLICY)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def refuse(self):
+            # Read-only: there is no write route on this listener. A small body
+            # is drained (never parsed) so the 405 is not lost to a TCP reset.
+            size = self.headers.get("Content-Length", "")
+            if size.isascii() and size.isdigit() and len(size) <= 5 and int(size) <= 65536:
+                self.rfile.read(int(size))
+            self.close_connection = True
+            self.reply(405, {"error": "read-only spectator feed"})
+
+        do_POST = do_PUT = do_PATCH = do_DELETE = refuse
+
+        def send_event(self, name, data, event_id=None):
+            chunk = "" if event_id is None else f"id: {event_id}\n"
+            chunk += f"event: {name}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+            self.wfile.write(chunk.encode())
+            self.wfile.flush()
+
+        def stream(self):
+            last = self.headers.get("Last-Event-ID", "")
+            resume = int(last) if last.isascii() and last.isdigit() and len(last) < 10 else 0
+            self.close_connection = True
+            self.send_response(200)
+            self.headers_common("text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            try:
+                self.wfile.write(b"retry: 3000\n\n")
+                self.send_event("meta", source.meta())
+                seq = 0
+                for item in source.events(sleep):
+                    if item is None:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        continue
+                    hand_id, event = item
+                    seq += 1
+                    if seq <= resume:
+                        continue
+                    self.send_event("hand-event", {"seq": seq, "hand_id": hand_id, "event": event}, seq)
+                    pause = source.pause_after(event)
+                    if pause:
+                        sleep(pause)
+                self.send_event("end", {"events": seq})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except RuntimeError as error:
+                # Fail closed: the stream stops at the first policy violation.
+                try:
+                    self.send_event("feed-error", {"error": str(error)})
+                except OSError:
+                    pass
+
+    return SpectatorHandler
+
+
+def _serve_spectator(source, host, port):
+    server = ThreadingHTTPServer((host, port), spectator_handler(source))
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1},
+                     daemon=True).start()
+    return server
+
+
+def _run_live(args):
+    from gateway.server import handler_for
+    from gateway.session import Session
+
+    session = Session(args.seats, args.hands, args.seconds, fast=False, wait_for_seats=True)
+    tokens = [secrets.token_urlsafe(32) for _ in range(args.seats)]
+    roles = [role for _, role in zip(tokens, itertools.cycle(args.agents))] if args.agents else None
+
+    class TableServer(ThreadingHTTPServer):
+        def service_actions(self):
+            session.tick()
+
+    agents = []
+    # Seat tokens exist only on the loopback table listener and in the 0600
+    # seat files; the spectator listener never sees them.
+    with TableServer(("127.0.0.1", 0), handler_for(session, tokens)) as table:
+        args.live.mkdir(mode=0o700)
+        paths = []
+        for i, token in enumerate(tokens):
+            path = args.live / f"seat-{i}.json"
+            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+                json.dump({"port": table.server_port, "token": token}, f)
+            paths.append(path)
+        spectator = _serve_spectator(LiveSource(session, names=roles), args.host, args.port)
+        print(f"Table seats on 127.0.0.1:{table.server_port} (seat files in {args.live})", flush=True)
+        print(f"Spectator on http://{args.host}:{spectator.server_port}/ (live)", flush=True)
+        try:
+            for path, role in zip(paths, roles or ()):
+                agents.append(subprocess.Popen(
+                    [sys.executable, "-m", "gateway.agent", "--seat-file", str(path), "--role", role],
+                    cwd=ROOT, stdout=subprocess.DEVNULL))
+            table.serve_forever(poll_interval=0.05)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            for proc in agents:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+            spectator.shutdown()
+            spectator.server_close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--host", default="127.0.0.1", help="spectator bind address")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="spectator port (0 picks one)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--replay", type=Path, help="transcript fixture to replay (default: house+guest)")
+    mode.add_argument("--live", type=Path, metavar="SEAT_DIR",
+                      help="host a live table; write private seat files to this new directory")
+    parser.add_argument("--interval", type=float, default=1.2, help="replay seconds between events")
+    parser.add_argument("--settle-pause", type=float, default=4.0, help="replay seconds after a settlement")
+    parser.add_argument("--loop", action="store_true", help="replay forever")
+    parser.add_argument("--seats", type=int, default=2, help="live: 2 to 6 seats")
+    parser.add_argument("--hands", type=int, default=3, help="live: hands to deal")
+    parser.add_argument("--seconds", type=float, default=2.0, help="live: decision clock")
+    parser.add_argument("--agents", nargs="+", choices=["house", "guest", "chaos"],
+                        help="live: launch reference agent processes with these roles (cycled)")
+    args = parser.parse_args()
+
+    if args.live:
+        return _run_live(args)
+    source = ReplaySource(args.replay or DEFAULT_FIXTURE, args.interval, args.settle_pause, args.loop)
+    server = ThreadingHTTPServer((args.host, args.port), spectator_handler(source))
+    print(f"Spectator on http://{args.host}:{server.server_port}/ (replay: {source.label})", flush=True)
+    try:
+        server.serve_forever(poll_interval=0.1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

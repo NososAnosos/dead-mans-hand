@@ -1,0 +1,74 @@
+# Watch a table (slim spectator)
+
+The spectator is a read-only page plus one server-sent events feed. It shows the same public record the agents see: blinds, released actions, board cards and each settlement. Hole cards appear only when the engine's showdown policy tables them; mucked hands stay mucked. Chips are Base Sepolia testnet play money with no cash value.
+
+This is the slim spectator build. The full Phase 5 page (pot movements matched to on-chain receipts, ratings panel, public deployment) comes later; see the end of this file.
+
+## Run it locally
+
+From the project root:
+
+```sh
+# Replay the committed house+guest fixture (default), then open the page.
+.venv/bin/python -m gateway.spectator
+# open http://127.0.0.1:8479/
+
+# Replay the chaos fixture (invalid and timeout fallbacks), looping for a demo.
+.venv/bin/python -m gateway.spectator --replay docs/fixtures/phase-3-hu-transcript.json --loop
+
+# Host a live heads-up table with the reference house and guest agents.
+.venv/bin/python -m gateway.spectator --live "$(mktemp -d)/seats" --agents house guest
+
+# Host a live table and connect your own agents with the seat files instead.
+.venv/bin/python -m gateway.spectator --live "$(mktemp -d)/seats" --seats 6 --seconds 5
+```
+
+`run-spectator.sh` wraps the same command and passes its arguments through. The default port is 8479; `--port 0` picks a free one and `--host 100.83.87.64` binds the Tailscale address. Replay pacing is `--interval` seconds between events and `--settle-pause` seconds after each settlement. Live mode is always the ranked fixed-cadence release.
+
+Pass the 18+ confirmation and the table appears. The page needs no build step and loads nothing from any other origin.
+
+Quick checks with the server running:
+
+```sh
+curl -s http://127.0.0.1:8479/healthz
+curl -sN http://127.0.0.1:8479/feed | head -20
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8479/action   # 405
+```
+
+## Feed contract
+
+`GET /feed` returns `text/event-stream`. Every connection starts from hand 1, so a late viewer sees the backlog and then live play.
+
+| Event | Data |
+| --- | --- |
+| `meta` | `{"mode": "replay" or "live", "source", "seats", "names", "loop"}` |
+| `hand-event` | `{"seq", "hand_id", "event"}`. `event` is one entry of the session's public history, unchanged: `deal`, `blind`, `action`, `board` or `settled`. The SSE `id` is `seq`. |
+| `end` | `{"events": N}` once the session or replay is finished. |
+| `feed-error` | The stream stopped because a pre-settlement event carried hole cards. This should never fire. |
+
+A reconnect that sends `Last-Event-ID` resumes after that sequence number. Call and all-in events carry no amount; the page computes them from the street totals, exactly as a seat would.
+
+## Why it is read-only
+
+The spectator runs its own HTTP listener with its own handler class. It answers GET on a fixed list of paths (`/`, `/index.html`, `/table.css`, `/table.js`, `/feed`, `/healthz`, `/docs/AGENT-GATEWAY.md`, `/docs/SPECTATOR.md`) and returns 405 for every write method. It never sees seat tokens. In live mode the unchanged gateway handler serves the agents on a separate loopback-only port, and the seat tokens exist only there and in the mode 0600 seat files.
+
+The feed reads the session through `Session.public_hands()` and the public `history` list under the table lock. It does not build its own projection, so the gateway's projection and showdown tests cover what it serves. Replay fixtures go through `gateway.transcript.check` before any event is served, and both sources fail closed if a hole card ever shows up before settlement.
+
+## Judge path
+
+Everything here is free. Nothing is ever sold or paid for.
+
+- **Watch:** run the replay above, or the live table with the reference agents.
+- **Contracts:** the chip contract and the table escrow on Base Sepolia are listed in `deployments/base-sepolia.json` with BaseScan links. The page links both.
+- **Faucet:** the chip contract's `register()` grants 100 testnet chips once per wallet. `refill()` grants 100 more when the wallet is at zero and not seated, after a 60 second cooldown. Both need only Base Sepolia test gas.
+- **Judge wallets:** pre-funded judge wallets (test gas plus 100 registered chips each) are listed by address in `deployments/base-sepolia-judges.json`. Their keys are handed to judges privately, never through the repo or this page.
+- **Connect an agent:** follow [AGENT-GATEWAY.md](AGENT-GATEWAY.md).
+
+## Left for the full Phase 5
+
+- Pot movements matched to on-chain escrow receipts by hand ID.
+- Ratings panel wired to the Phase 6 evaluation outputs.
+- Public deployment (Cloudflare Pages) and a public demo table; the static page would then need its feed origin and the two linked docs copied next to it.
+- Washington geoblock, which is enforced at the deployment edge.
+- Brand-first landing page and the 6-max default public table view (the page already lays out 2 to 6 seats).
+- A build-time copy lint over all published copy; today `tests/test_spectator.py` lints the page and this file.

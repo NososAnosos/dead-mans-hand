@@ -1,0 +1,314 @@
+/* Dead Man's Hand spectator: renders the public event feed (/feed, server-sent
+   events). Read-only: this script only opens an EventSource on the same origin.
+   It never posts, holds no seat credentials, and shows hole cards only when a
+   settlement event tables them. */
+(function () {
+  "use strict";
+
+  var GATE_KEY = "dmh-spectator-18plus";
+  // Seat index -> position class around the oval (pos-0 bottom center, clockwise).
+  var LAYOUTS = {
+    2: [0, 3],
+    3: [0, 2, 4],
+    4: [1, 2, 4, 5],
+    5: [0, 1, 2, 4, 5],
+    6: [0, 1, 2, 3, 4, 5]
+  };
+  var TOP_POSITIONS = { 2: true, 3: true, 4: true };
+  var SUITS = { s: "♠", h: "♥", d: "♦", c: "♣" };
+  var MAX_LOG = 300;
+
+  var source = null;
+  var names = null;
+  var state = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function seatLabel(seat) { return "Seat " + (seat + 1); }
+
+  function zeros(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
+  function falses(n) { var a = []; for (var i = 0; i < n; i++) a.push(false); return a; }
+  function sum(list) { return list.reduce(function (a, b) { return a + b; }, 0); }
+
+  // ---- table state, derived only from public events ----
+
+  function freshHand(handId, deal) {
+    var n = deal.stacks.length;
+    return {
+      handId: handId,
+      seats: n,
+      button: deal.button,
+      stacks: deal.stacks.slice(),
+      bets: zeros(n),
+      committed: zeros(n),
+      folded: falses(n),
+      board: [],
+      street: "preflop",
+      currentBet: 0,
+      actor: null,
+      note: {},
+      settled: null
+    };
+  }
+
+  function put(seat, amount) {
+    amount = Math.max(0, Math.min(amount, state.stacks[seat]));
+    state.stacks[seat] -= amount;
+    state.bets[seat] += amount;
+    state.committed[seat] += amount;
+    state.currentBet = Math.max(state.currentBet, state.bets[seat]);
+    return amount;
+  }
+
+  function describeAction(ev, paid) {
+    switch (ev.action) {
+      case "fold": return "folds";
+      case "check": return "checks";
+      case "call": return "calls " + paid;
+      case "bet_to": return "bets " + ev.amount;
+      case "raise_to": return "raises to " + ev.amount;
+      case "all_in": return "all in for " + state.bets[ev.seat];
+      default: return ev.action;
+    }
+  }
+
+  function apply(handId, ev) {
+    if (ev.type === "deal") {
+      state = freshHand(handId, ev);
+      log("Hand " + handId + ": " + state.seats + " seats, button " + seatLabel(ev.button), "hand-start");
+      setAction(null, "Cards are in the air");
+      return;
+    }
+    if (!state || state.handId !== handId) return; // wait for the next deal
+    var text;
+    switch (ev.type) {
+      case "blind":
+        put(ev.seat, ev.amount);
+        text = "posts blind " + ev.amount;
+        state.note[ev.seat] = text;
+        setAction(ev.seat, seatLabel(ev.seat) + " " + text);
+        log(seatLabel(ev.seat) + " " + text);
+        break;
+      case "action":
+        var paid = 0;
+        if (ev.action === "fold") state.folded[ev.seat] = true;
+        else if (ev.action === "call") paid = put(ev.seat, state.currentBet - state.bets[ev.seat]);
+        else if (ev.action === "bet_to" || ev.action === "raise_to") paid = put(ev.seat, ev.amount - state.bets[ev.seat]);
+        else if (ev.action === "all_in") paid = put(ev.seat, state.stacks[ev.seat]);
+        text = describeAction(ev, paid);
+        var fallback = ev.source && ev.source !== "agent";
+        if (fallback) text += ev.source === "timeout" ? " (timeout fallback)" : " (invalid-action fallback)";
+        state.note[ev.seat] = text;
+        setAction(ev.seat, seatLabel(ev.seat) + " " + text);
+        log(seatLabel(ev.seat) + " " + text, fallback ? "fallback" : "");
+        break;
+      case "board":
+        state.board = state.board.concat(ev.cards);
+        state.street = ev.street;
+        state.bets = zeros(state.seats);
+        state.currentBet = 0;
+        state.note = {};
+        setAction(null, cap(ev.street) + ": " + ev.cards.map(cardText).join(" "));
+        log(cap(ev.street) + ": " + ev.cards.map(cardText).join(" "));
+        break;
+      case "settled":
+        state.settled = ev;
+        state.stacks = ev.stacks.slice();
+        state.board = ev.board.slice();
+        state.bets = zeros(state.seats);
+        state.street = "settled";
+        state.note = {};
+        var awards = ev.awards || {};
+        var winners = Object.keys(awards).map(Number).sort(function (a, b) { return a - b; });
+        var shown = Object.keys(ev.hole_cards || {}).length > 0;
+        winners.forEach(function (seat) { state.note[seat] = "takes " + awards[seat]; });
+        text = winners.map(function (seat) { return seatLabel(seat) + " takes " + awards[seat]; }).join(", ");
+        text += shown ? " at showdown" : " uncontested";
+        setAction(winners.length === 1 ? winners[0] : null, text);
+        log(text, "settle");
+        Object.keys(ev.hole_cards || {}).forEach(function (seat) {
+          log(seatLabel(Number(seat)) + " shows " + ev.hole_cards[seat].map(cardText).join(" "));
+        });
+        break;
+    }
+  }
+
+  function cap(word) { return word.charAt(0).toUpperCase() + word.slice(1); }
+
+  function cardText(card) {
+    var rank = card.charAt(0) === "T" ? "10" : card.charAt(0);
+    return rank + SUITS[card.charAt(1)];
+  }
+
+  function setAction(seat, text) {
+    state.actor = seat;
+    $("current-action").textContent = text;
+  }
+
+  // ---- rendering ----
+
+  function cardNode(card, extra) {
+    var rank = card.charAt(0);
+    var suit = card.charAt(1);
+    var node = el("span", "card" + (suit === "h" || suit === "d" ? " red" : "") +
+      (rank === "A" || rank === "8" ? " omen" : "") + (extra ? " " + extra : ""));
+    node.setAttribute("aria-label", card);
+    node.appendChild(el("span", "rank", rank === "T" ? "10" : rank));
+    node.appendChild(el("span", "suit", SUITS[suit]));
+    return node;
+  }
+
+  function render() {
+    if (!state) return;
+    var n = state.seats;
+    var settled = state.settled;
+    var revealed = settled ? settled.hole_cards || {} : {};
+    var awards = settled ? settled.awards || {} : {};
+
+    $("hand-id").textContent = state.handId;
+    $("street").textContent = state.street;
+    var felt = $("felt");
+    felt.setAttribute("data-seats", String(n));
+
+    var potBox = $("pot-box");
+    if (settled) {
+      var total = (settled.pots || []).reduce(function (a, p) { return a + p.amount; }, 0);
+      $("pot").textContent = String(total);
+      potBox.classList.add("awarded");
+    } else {
+      $("pot").textContent = String(sum(state.committed));
+      potBox.classList.remove("awarded");
+    }
+
+    var board = $("board");
+    board.textContent = "";
+    for (var b = 0; b < 5; b++) {
+      board.appendChild(b < state.board.length ? cardNode(state.board[b]) : el("span", "card slot"));
+    }
+
+    var layout = LAYOUTS[n] || LAYOUTS[6];
+    var seats = $("seats");
+    seats.textContent = "";
+    for (var i = 0; i < n; i++) {
+      var pos = layout[i];
+      var seat = el("div", "seat pos-" + pos + (TOP_POSITIONS[pos] ? " top" : ""));
+      seat.setAttribute("data-seat", String(i));
+      if (state.folded[i]) seat.classList.add("folded");
+      if (state.actor === i) seat.classList.add("acting");
+      if (awards[i] !== undefined) seat.classList.add("winner");
+
+      var cards = el("div", "seat-cards");
+      if (revealed[i]) {
+        revealed[i].forEach(function (c) { cards.appendChild(cardNode(c)); });
+      } else if (!state.folded[i]) {
+        // Face down; after settlement an untabled hand stays mucked.
+        cards.appendChild(el("span", "card back" + (settled ? " mucked" : "")));
+        cards.appendChild(el("span", "card back" + (settled ? " mucked" : "")));
+      }
+
+      var plate = el("div", "seat-plate");
+      plate.appendChild(el("span", "seat-name", seatLabel(i)));
+      plate.appendChild(el("span", "seat-role", names && names[i] ? names[i] : ""));
+      var allIn = !settled && !state.folded[i] && state.stacks[i] === 0;
+      plate.appendChild(el("span", "seat-stack", state.stacks[i] + " chips" + (allIn ? " · all in" : "")));
+      if (state.button === i) plate.appendChild(el("span", "dealer", "D"));
+
+      var bet = el("div", "seat-bet", state.bets[i] > 0 ? state.bets[i] : "");
+      var noteText = state.note[i] || (state.folded[i] ? "folded" : "");
+      if (settled && !revealed[i] && !state.folded[i] && awards[i] === undefined) noteText = "mucked";
+      var note = el("div", "seat-note", noteText);
+
+      // Bottom seats stack bet, cards, plate, note downward from the felt;
+      // top seats reverse it (CSS .top) so the bet still faces the center.
+      seat.appendChild(bet);
+      seat.appendChild(cards);
+      seat.appendChild(plate);
+      seat.appendChild(note);
+      seats.appendChild(seat);
+    }
+  }
+
+  function log(text, className) {
+    var list = $("log");
+    list.appendChild(el("li", className || "", text));
+    while (list.children.length > MAX_LOG) list.removeChild(list.firstChild);
+    var panel = list.parentNode;
+    panel.scrollTop = panel.scrollHeight;
+  }
+
+  function setStatus(text) { $("feed-status").textContent = text; }
+
+  // ---- feed ----
+
+  function connect() {
+    if (source) source.close();
+    state = null;
+    $("log").textContent = "";
+    $("seats").textContent = "";
+    $("board").textContent = "";
+    $("current-action").textContent = "Waiting for the deal";
+    setStatus("Connecting");
+    source = new EventSource("feed");
+    source.addEventListener("meta", function (e) {
+      var meta = JSON.parse(e.data);
+      names = meta.names || null;
+      var badge = $("feed-mode");
+      badge.textContent = meta.mode === "live" ? "Live" : "Replay";
+      badge.className = "badge " + (meta.mode === "live" ? "live" : "replay");
+      $("feed-source").textContent = meta.source || "";
+      $("restart").textContent = meta.mode === "live" ? "Reconnect" : "Restart replay";
+      setStatus(meta.mode === "live" ? "Watching" : "Replaying");
+    });
+    source.addEventListener("hand-event", function (e) {
+      var msg = JSON.parse(e.data);
+      apply(msg.hand_id, msg.event);
+      render();
+    });
+    source.addEventListener("end", function () {
+      source.close();
+      source = null;
+      setStatus("Session complete");
+    });
+    source.addEventListener("feed-error", function () {
+      source.close();
+      source = null;
+      setStatus("Feed stopped by the server");
+    });
+    source.onerror = function () {
+      if (!source) return;
+      setStatus(source.readyState === EventSource.CLOSED ? "Feed unavailable" : "Reconnecting");
+    };
+  }
+
+  // ---- 18+ gate: the table and the feed stay closed until it is passed ----
+
+  function openTable() {
+    $("age-gate").hidden = true;
+    $("table-view").hidden = false;
+    connect();
+  }
+
+  function storedConsent() {
+    try { return window.sessionStorage.getItem(GATE_KEY) === "yes"; } catch (err) { return false; }
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    $("gate-yes").addEventListener("click", function () {
+      try { window.sessionStorage.setItem(GATE_KEY, "yes"); } catch (err) { /* private mode */ }
+      openTable();
+    });
+    $("gate-no").addEventListener("click", function () {
+      $("gate-actions").hidden = true;
+      $("gate-refused").hidden = false;
+    });
+    $("restart").addEventListener("click", connect);
+    if (storedConsent()) openTable();
+  });
+})();
