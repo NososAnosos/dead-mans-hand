@@ -133,6 +133,26 @@ def test_restart_mid_hand_resumes_clock_and_settles_once(tmp_path):
     assert len([r for r in chain.records if r.label.startswith("settle:")]) == 1
 
 
+def test_live_table_runner_produces_passing_evidence(tmp_path):
+    from scripts.live_table_run import run_live_table
+
+    chain, house, chips, escrow = live_env()
+    report = run_live_table(chain, FakeEnvelopes(), chips, escrow, house,
+                            seat_gas_wei=Web3.to_wei("0.001", "ether"), seconds=0.25,
+                            evidence_dir=tmp_path, log=lambda message: None)
+    assert report["result"] == "PASS"
+    assert {a["role"] for a in report["agents"]} == {"house", "guest"}
+    assert all(a["accepted"] > 0 for a in report["agents"])
+    assert len(report["transactions"]) > 0
+    assert all(tx["mined"] and tx["status"] == 1 for tx in report["transactions"]
+               if not tx["label"].startswith("probe"))
+    payouts = [s["payout"] for s in report["receipt"]["seats"]]
+    assert sum(payouts) == 200
+    evidence = json.loads((tmp_path / f"phase2-live-table-{report['run_id']}.json").read_text())
+    assert evidence["receipt"]["settle_tx"] == report["receipt"]["settle_tx"]
+    assert evidence["attestation"].startswith("operator-attested")
+
+
 def test_crash_between_outcome_and_settle_recovers_without_resending(tmp_path, monkeypatch):
     chain, house, chips, escrow, db, manager, grants, table, now = open_table(tmp_path)
     real_transact = chain.transact

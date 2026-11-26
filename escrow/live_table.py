@@ -23,6 +23,7 @@ import json
 import secrets
 import time
 from dataclasses import asdict, dataclass
+from threading import RLock
 from typing import NamedTuple
 
 from web3 import Web3
@@ -92,6 +93,7 @@ class LiveTable:
         self.escrow = escrow
         self.table_id = table_id
         self.clock = clock
+        self._lock = RLock()
         db.executescript(SCHEMA)
         row = db.execute(
             "SELECT label, ruleset, chips_address, escrow_address, hand_id FROM live_tables WHERE id=?",
@@ -210,6 +212,10 @@ class LiveTable:
         return self.escrow.functions.settledHands(self.hand_id).call()
 
     def _run(self, operation, seat=None, body=None):
+        with self._lock:
+            return self._locked_run(operation, seat, body)
+
+    def _locked_run(self, operation, seat=None, body=None):
         error = None
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")

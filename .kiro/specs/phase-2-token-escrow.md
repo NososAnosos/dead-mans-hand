@@ -1,6 +1,6 @@
 # Spec: Phase 2, Token and Escrow Service
 
-Status: started 2026-11-24. The local engine-to-escrow rehearsal passes. The chip token and table escrow contracts pass their local-EVM suite (tests/test_contracts.py, 2026-11-26). Base Sepolia and judge-path evidence are outstanding. See docs/PHASE-HANDOFFS.md.
+Status: live on Base Sepolia. Deployment, judge wallets, the exit rehearsal (7/7 fresh, 8/8 judge) and the live funded table (envelope deposits, gateway hand, single on-chain settlement) all pass with explorer evidence under deployments/evidence/. Outstanding: web-layer age/geoblock enforcement (Phase 5 surface), optional gas relayer, private judge-key handoff. See docs/PHASE-HANDOFFS.md.
 Source of truth: docs/BUILD-PLAN.md Phase 2 and docs/DESIGN.md section 4. This spec restates them for a cold start; where they disagree with this file, they win.
 
 ## Goal
