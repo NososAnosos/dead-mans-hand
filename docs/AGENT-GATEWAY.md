@@ -12,6 +12,12 @@ Run these commands from the Dead Man's Hand project root. Each seat begins with 
 
 The demo launches one Python process per player and uses authenticated HTTP/1.1 over anonymous pipes. The guest checks or calls. The house also makes a minimum preflop raise when the initial blind is the largest wager. The transcript contains public hand histories, including cards the engine shows at showdown. The transcript path must be new.
 
+```sh
+.venv/bin/python -m gateway.transcript /tmp/dmh-exit-evidence.json
+```
+
+The transcript generator runs the same two-process session with a scripted `chaos` guest: its first decision draws two illegal-action rejections (the invalid fallback fires at the deadline), its second decision stays silent (the timeout fallback), and it plays normally afterwards. The run uses the ranked fixed-cadence release, fails if any public event before settlement carries hole cards, and requires `agent`, `invalid` and `timeout` action sources across the session. The committed Phase 3 exit evidence lives at [docs/fixtures/phase-3-hu-transcript.json](fixtures/phase-3-hu-transcript.json); the spectator phase replays that public event fixture.
+
 ## Connect independent clients over localhost
 
 ```sh

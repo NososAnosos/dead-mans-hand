@@ -38,17 +38,27 @@ class SeatClient:
         return reply.status, json.loads(reply.read())
 
 
-def choose(obs, role):
+def choose(obs, role, state):
     legal = obs["legal"]
     bounds = legal["raise_to_range"]
     if role == "house" and obs["street"] == "preflop" and bounds and max(obs["street_contributions"]) == 10:
-        return {"action": legal["wager_type"], "amount": bounds[0]}
-    return {"action": "check" if legal["can_check"] else "call"}
+        return [{"action": legal["wager_type"], "amount": bounds[0]}]
+    if role == "chaos":
+        # Scripted misbehavior for gateway evidence: two illegal actions lock in the
+        # invalid fallback, the next decision stays silent for the timeout fallback.
+        if state["stage"] == 0:
+            state["stage"] = 1
+            return [{"action": "unknown-action"}, {"action": "unknown-action"}]
+        if state["stage"] == 1:
+            state["stage"] = 2
+            return None
+        state["stage"] += 1
+    return [{"action": "check" if legal["can_check"] else "call"}]
 
 
 def play(client, policy):
     last = None
-    accepted = 0
+    accepted = rejected = 0
     while True:
         status, obs = client.request("GET", "/observation")
         if status == 202:
@@ -57,21 +67,23 @@ def play(client, policy):
         if status != 200:
             raise RuntimeError(f"observation failed ({status})")
         if obs["session_done"]:
-            return accepted
+            return accepted, rejected
         key = (obs["hand_id"], obs["turn"])
         if obs["legal"] and key != last:
-            body = dict(schema="holdem.act/1", hand_id=key[0], turn=key[1], **policy(obs))
-            status, _ = client.request("POST", "/action", body)
-            if status not in (200, 409):
-                raise RuntimeError(f"action failed ({status})")
-            accepted += status == 200
+            for choice in policy(obs) or ():
+                body = dict(schema="holdem.act/1", hand_id=key[0], turn=key[1], **choice)
+                status, _ = client.request("POST", "/action", body)
+                if status not in (200, 409, 422):
+                    raise RuntimeError(f"action failed ({status})")
+                accepted += status == 200
+                rejected += status == 422
             last = key
         time.sleep(0.01)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--role", choices=["house", "guest"], default="guest")
+    parser.add_argument("--role", choices=["house", "guest", "chaos"], default="guest")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--seat-file", type=Path)
     source.add_argument("--stdio", action="store_true", help="exchange HTTP on standard streams")
@@ -87,17 +99,20 @@ def main():
             instructions += "\n" + args.strategy_file.read_text()
 
         def policy(obs):
-            return model_choice(obs, args.model, args.model_port, instructions)
+            return [model_choice(obs, args.model, args.model_port, instructions)]
     else:
+        state = {"stage": 0}
+
         def policy(obs):
-            return choose(obs, args.role)
+            return choose(obs, args.role, state)
     if args.seat_file:
         seat = json.loads(args.seat_file.read_text())
         client = SeatClient(seat["port"], seat["token"])
     else:
         client = SeatClient(0, os.environ.pop("DMH_SEAT_TOKEN"), stdio=True)
     try:
-        print(json.dumps({"role": args.role, "accepted": play(client, policy)}),
+        accepted, rejected = play(client, policy)
+        print(json.dumps({"role": args.role, "accepted": accepted, "rejected": rejected}),
               file=sys.stderr if args.stdio else sys.stdout)
     finally:
         client.http.close()

@@ -1,0 +1,283 @@
+{
+  "agents": [
+    {
+      "role": "house",
+      "accepted": 5,
+      "rejected": 0
+    },
+    {
+      "role": "chaos",
+      "accepted": 4,
+      "rejected": 2
+    }
+  ],
+  "hands": [
+    {
+      "hand_id": 1,
+      "ruleset": "dmh-rules/1",
+      "history": [
+        {
+          "type": "deal",
+          "button": 0,
+          "stacks": [
+            1000,
+            1000
+          ]
+        },
+        {
+          "type": "blind",
+          "seat": 0,
+          "amount": 5
+        },
+        {
+          "type": "blind",
+          "seat": 1,
+          "amount": 10
+        },
+        {
+          "type": "action",
+          "seat": 0,
+          "street": "preflop",
+          "action": "raise_to",
+          "source": "agent",
+          "amount": 20
+        },
+        {
+          "type": "action",
+          "seat": 1,
+          "street": "preflop",
+          "action": "fold",
+          "source": "invalid"
+        },
+        {
+          "type": "settled",
+          "board": [],
+          "pots": [
+            {
+              "amount": 20,
+              "eligible": [
+                0
+              ],
+              "winners": [
+                0
+              ]
+            }
+          ],
+          "hole_cards": {},
+          "awards": {
+            "0": 20
+          },
+          "returned_excess": {
+            "0": 10
+          },
+          "showdown_reveals": [],
+          "stacks": [
+            1010,
+            990
+          ]
+        }
+      ]
+    },
+    {
+      "hand_id": 2,
+      "ruleset": "dmh-rules/1",
+      "history": [
+        {
+          "type": "deal",
+          "button": 1,
+          "stacks": [
+            1010,
+            990
+          ]
+        },
+        {
+          "type": "blind",
+          "seat": 1,
+          "amount": 5
+        },
+        {
+          "type": "blind",
+          "seat": 0,
+          "amount": 10
+        },
+        {
+          "type": "action",
+          "seat": 1,
+          "street": "preflop",
+          "action": "fold",
+          "source": "timeout"
+        },
+        {
+          "type": "settled",
+          "board": [],
+          "pots": [
+            {
+              "amount": 10,
+              "eligible": [
+                0
+              ],
+              "winners": [
+                0
+              ]
+            }
+          ],
+          "hole_cards": {},
+          "awards": {
+            "0": 10
+          },
+          "returned_excess": {
+            "0": 5
+          },
+          "showdown_reveals": [],
+          "stacks": [
+            1015,
+            985
+          ]
+        }
+      ]
+    },
+    {
+      "hand_id": 3,
+      "ruleset": "dmh-rules/1",
+      "history": [
+        {
+          "type": "deal",
+          "button": 0,
+          "stacks": [
+            1015,
+            985
+          ]
+        },
+        {
+          "type": "blind",
+          "seat": 0,
+          "amount": 5
+        },
+        {
+          "type": "blind",
+          "seat": 1,
+          "amount": 10
+        },
+        {
+          "type": "action",
+          "seat": 0,
+          "street": "preflop",
+          "action": "raise_to",
+          "source": "agent",
+          "amount": 20
+        },
+        {
+          "type": "action",
+          "seat": 1,
+          "street": "preflop",
+          "action": "call",
+          "source": "agent"
+        },
+        {
+          "type": "board",
+          "street": "flop",
+          "cards": [
+            "Ad",
+            "4h",
+            "5c"
+          ]
+        },
+        {
+          "type": "action",
+          "seat": 1,
+          "street": "flop",
+          "action": "check",
+          "source": "agent"
+        },
+        {
+          "type": "action",
+          "seat": 0,
+          "street": "flop",
+          "action": "check",
+          "source": "agent"
+        },
+        {
+          "type": "board",
+          "street": "turn",
+          "cards": [
+            "7c"
+          ]
+        },
+        {
+          "type": "action",
+          "seat": 1,
+          "street": "turn",
+          "action": "check",
+          "source": "agent"
+        },
+        {
+          "type": "action",
+          "seat": 0,
+          "street": "turn",
+          "action": "check",
+          "source": "agent"
+        },
+        {
+          "type": "board",
+          "street": "river",
+          "cards": [
+            "8h"
+          ]
+        },
+        {
+          "type": "action",
+          "seat": 1,
+          "street": "river",
+          "action": "check",
+          "source": "agent"
+        },
+        {
+          "type": "action",
+          "seat": 0,
+          "street": "river",
+          "action": "check",
+          "source": "agent"
+        },
+        {
+          "type": "settled",
+          "board": [
+            "Ad",
+            "4h",
+            "5c",
+            "7c",
+            "8h"
+          ],
+          "pots": [
+            {
+              "amount": 40,
+              "eligible": [
+                0,
+                1
+              ],
+              "winners": [
+                1
+              ]
+            }
+          ],
+          "hole_cards": {
+            "1": [
+              "Kh",
+              "Kd"
+            ]
+          },
+          "awards": {
+            "1": 40
+          },
+          "returned_excess": {},
+          "showdown_reveals": [
+            1
+          ],
+          "stacks": [
+            995,
+            1005
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,8 @@ Kristopher requested Phase 3 work on November 25 while Phase 2 testnet work rema
 
 The funded-seat integration is built and verified locally. `./run-escrow-demo.sh --gateway` binds each bearer credential to one owner, agent, wallet and table, reserves every buy-in atomically, replays the decision journal across reconnects and commits settlement as one durable receipt. A resumed run with `--state-dir` returns the identical receipt without replaying agents. Host checks on November 25 cleared the remaining gateway verifications: standalone loopback TCP with independent agent processes, the MCP stdio handshake with mcp 1.30.0, and live local-model inference driving a hosted seat through a full hand (Ollama qwen2.5:7b, model-chosen raise, no fallbacks). The next integration is the Phase 2 chain adapter: live funding still requires confirmed on-chain deposits in place of the local ledger reservation.
 
+The Phase 3 exit evidence is saved at [docs/fixtures/phase-3-hu-transcript.json](fixtures/phase-3-hu-transcript.json), regenerable with `.venv/bin/python -m gateway.transcript PATH`. Two agent processes played three heads-up hands through the gateway in ranked fixed-cadence mode. The public histories contain an accepted-agent action, an invalid fallback after two rejected submissions, and a timeout fallback, and no event before settlement carries hole cards (only the showdown winner's cards appear). That file is the public event fixture the spectator phase replays; the gateway client is the solver phase's starting seat.
+
 ## Subsequent phases
 
 | Phase | First integration | Exit evidence and handoff |

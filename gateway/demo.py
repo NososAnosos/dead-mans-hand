@@ -25,14 +25,14 @@ def run(seats=2, hands=3):
     return {"agents": agents, "hands": session.records}
 
 
-def run_agents(session, handler, tokens):
+def run_agents(session, handler, tokens, roles=("house", "guest")):
     class PipeHandler(handler):
         def setup(self):
             self.rfile, self.wfile = self.request
 
     jobs = []
     with ExitStack() as stack:
-        for token, role in zip(tokens, itertools.cycle(("house", "guest"))):
+        for token, role in zip(tokens, itertools.cycle(roles)):
             proc = subprocess.Popen(
                 [sys.executable, "-m", "gateway.agent", "--stdio", "--role", role],
                 env=dict(os.environ, DMH_SEAT_TOKEN=token),
