@@ -39,23 +39,23 @@ The receipt identifies the hand, table, ruleset, ordered seats and pot winners. 
 
 | Field | Value |
 | --- | --- |
-| Tested revision (commit) | |
-| Offline suite result (`pytest -q` summary line) | |
-| Chain ID reported by `scripts.testnet_status` | |
+| Tested revision (commit) | `28deea9` (branch `claude/phase2-live-testnet`) |
+| Offline suite result (`pytest -q` summary line) | `109 passed, 1 skipped` (transport file 23 passed; kbird adapter 2 passed in preflight) |
+| Chain ID reported by `scripts.testnet_status` | 84532 (Base Sepolia) |
 | House wallet | `0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC` |
-| DeadMansHandChips address + BaseScan link | |
-| TableEscrow address + BaseScan link | |
-| Deploy tx links (chips, escrow, setEscrow) | |
-| Judge wallet addresses (from `deployments/base-sepolia-judges.json`) | |
-| Fresh-seat rehearsal: RESULT line and evidence file | |
-| Fresh-seat rehearsal: settle tx link | |
-| Fresh-seat rehearsal: failed `transfer` tx link + revert reason | |
-| Fresh-seat rehearsal: failed `transferFrom` tx link + revert reason | |
-| Fresh-seat rehearsal: refill tx link | |
-| Judge-wallet rehearsal: RESULT line and evidence file | |
-| Judge-wallet rehearsal: judge wallets seated | |
-| House ETH balance after the run | |
-| Operator, date and time | |
+| DeadMansHandChips address + BaseScan link | [0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd](https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd) |
+| TableEscrow address + BaseScan link | [0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb](https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb) |
+| Deploy tx links (chips, escrow, setEscrow) | [chips](https://sepolia.basescan.org/tx/0xb7b24c6b9b0904047ce56a6833c9cde246fcb50f1c4bc230afbb5b58a6e694ee), [escrow](https://sepolia.basescan.org/tx/0x1f50138cb0e0b9db0fed85d93d76deabd5e36ad84cf7e4739b023955d6f6b216), [setEscrow](https://sepolia.basescan.org/tx/0x4e6ae916375e725a2d34c07f7fbc77ba592a2aca854ea58bf18bf4e130941b8f) |
+| Judge wallet addresses (from `deployments/base-sepolia-judges.json`) | judge-01 `0xEE25717D7Bd7334455D98F38Bb25BD88f79E503B`, judge-02 `0x91FeE91B346Ec3d787F9C33fc8261B6E2368aA79`, judge-03 `0x4A13fF12fe4E5C12E8bf29c08A287cB820Ce4799`, judge-04 `0xb1fFf9a31c3B9d66Cf0945f7C9e3d9E4328aE62b` |
+| Fresh-seat rehearsal: RESULT line and evidence file | `RESULT: PASS (7/7 clauses passed, 1 skipped)`; `deployments/evidence/phase2-exit-fresh-20261126T074256Z-3ea92a.json` |
+| Fresh-seat rehearsal: settle tx link | [https://sepolia.basescan.org/tx/0x7734a8c05e42a8ae21eb3f201425c00b74881eaae4fc81826aa2e27a0d9a34c7](https://sepolia.basescan.org/tx/0x7734a8c05e42a8ae21eb3f201425c00b74881eaae4fc81826aa2e27a0d9a34c7) |
+| Fresh-seat rehearsal: failed `transfer` tx link + revert reason | [https://sepolia.basescan.org/tx/0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449](https://sepolia.basescan.org/tx/0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449) — 'chips move only through pot settlement' (mined, status 0) |
+| Fresh-seat rehearsal: failed `transferFrom` tx link + revert reason | [https://sepolia.basescan.org/tx/0x2ce800622b88c5e2fe492802e879f19283fedfebb7df6a2edb4d7c6d6d91d067](https://sepolia.basescan.org/tx/0x2ce800622b88c5e2fe492802e879f19283fedfebb7df6a2edb4d7c6d6d91d067) — 'escrow only' (mined, status 0) |
+| Fresh-seat rehearsal: refill tx link | [https://sepolia.basescan.org/tx/0x730b3a8616d4f2707347fef14791b603b5395e3ba308ebb16fd2115aba4b7e8e](https://sepolia.basescan.org/tx/0x730b3a8616d4f2707347fef14791b603b5395e3ba308ebb16fd2115aba4b7e8e) |
+| Judge-wallet rehearsal: RESULT line and evidence file | `RESULT: PASS (8/8 clauses passed)`; `deployments/evidence/phase2-exit-judge-20261126T074419Z-680629.json` |
+| Judge-wallet rehearsal: judge wallets seated | judge-01 `0xEE25717D7Bd7334455D98F38Bb25BD88f79E503B`, judge-02 `0x91FeE91B346Ec3d787F9C33fc8261B6E2368aA79` |
+| House ETH balance after the run | 0.034833732061435392 ETH (of 0.045 ETH start) |
+| Operator, date and time | Habibi (fleet operator), 2026-11-26 07:42-07:44 UTC (01:42-01:44 CT) |
 | Remaining gaps | Items 2–3 above (live seat bound to a confirmed deposit, durable reconciliation, 18+ and geoblock at live claims), the house gas relayer, and handing judge keys to judges privately |
 
 ## Phase 3 practice gateway

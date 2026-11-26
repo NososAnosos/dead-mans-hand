@@ -1,0 +1,49 @@
+{
+  "schema": "dmh.deployment/1",
+  "network": "base-sepolia",
+  "chain_id": 84532,
+  "rpc_host": "sepolia.base.org",
+  "explorer": "https://sepolia.basescan.org",
+  "deployed_at": "2026-11-26T07:42:30Z",
+  "deployer": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+  "owner": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+  "settler": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+  "solc": "0.8.28",
+  "contracts": {
+    "DeadMansHandChips": {
+      "address": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "url": "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "deploy_tx": "0xb7b24c6b9b0904047ce56a6833c9cde246fcb50f1c4bc230afbb5b58a6e694ee",
+      "deploy_tx_url": "https://sepolia.basescan.org/tx/0xb7b24c6b9b0904047ce56a6833c9cde246fcb50f1c4bc230afbb5b58a6e694ee",
+      "block": 63785378,
+      "creation_bytecode_keccak": "0xf7434b3d6622a2808b9b7c91a4bb486d6e2544b1b7fd920f2b72102576a79fa4"
+    },
+    "TableEscrow": {
+      "address": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "url": "https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "deploy_tx": "0x1f50138cb0e0b9db0fed85d93d76deabd5e36ad84cf7e4739b023955d6f6b216",
+      "deploy_tx_url": "https://sepolia.basescan.org/tx/0x1f50138cb0e0b9db0fed85d93d76deabd5e36ad84cf7e4739b023955d6f6b216",
+      "block": 63785387,
+      "creation_bytecode_keccak": "0xedf167e46eb42914a2ccc19e2e9869835093367f2c5d4a5952ac506ce1f69b1c"
+    }
+  },
+  "wiring": {
+    "setEscrow_tx": "0x4e6ae916375e725a2d34c07f7fbc77ba592a2aca854ea58bf18bf4e130941b8f",
+    "setEscrow_tx_url": "https://sepolia.basescan.org/tx/0x4e6ae916375e725a2d34c07f7fbc77ba592a2aca854ea58bf18bf4e130941b8f",
+    "checks": [
+      "chips.escrow == escrow",
+      "escrow.chips == chips",
+      "escrow.settler == house",
+      "chips.owner == house",
+      "escrow.owner == house",
+      "chips.paused == false",
+      "escrow.paused == false"
+    ]
+  },
+  "constants": {
+    "decimals": 0,
+    "allotment": 100,
+    "refill_cooldown_seconds": 60
+  },
+  "note": "Play-money testnet chips. NO CASH VALUE. Transfer-restricted; pot settlement through escrow only."
+}

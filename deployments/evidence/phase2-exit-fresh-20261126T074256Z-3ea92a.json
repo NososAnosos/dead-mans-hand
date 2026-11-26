@@ -1,0 +1,394 @@
+{
+  "schema": "dmh.phase2-exit/1",
+  "run_id": "20261126T074256Z-3ea92a",
+  "mode": "fresh",
+  "chain_id": 84532,
+  "explorer": "https://sepolia.basescan.org",
+  "finished_at": "2026-11-26T07:44:10Z",
+  "result": "PASS",
+  "contracts": {
+    "DeadMansHandChips": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+    "TableEscrow": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb"
+  },
+  "table": {
+    "label": "dmh-live-20261126T074256Z-3ea92a",
+    "id": "0x2371a5055d2335d4d9aba67e1189448c8363f65e49387363cf5cd853a2c58728"
+  },
+  "hand": {
+    "label": "dmh-live-20261126T074256Z-3ea92a-hand-1",
+    "id": "0x4ff96ebece944da8f81d86fbf4393eba591a5086c243aab4b3d236131b0dfdac",
+    "seed": "dmh-phase2"
+  },
+  "clauses": [
+    {
+      "name": "faucet",
+      "title": "scripted seat faucets (free registration allotment)",
+      "status": "PASS",
+      "detail": "seat-0 registered now; seat-1 registered now; chips seat-0=100, seat-1=100",
+      "txs": [
+        {
+          "label": "faucet: seat-0 register()",
+          "tx": "0x5b8d924f007eafb18bada65f82cde56740df54b9641aaa5f76d5a98d4e36fef8",
+          "url": "https://sepolia.basescan.org/tx/0x5b8d924f007eafb18bada65f82cde56740df54b9641aaa5f76d5a98d4e36fef8",
+          "status": 1,
+          "mined": true
+        },
+        {
+          "label": "faucet: seat-1 register()",
+          "tx": "0x53d48db2ec3d8f4dccfa073cfb1ea33c50ce3b39ddb162c8d4748783ec34b277",
+          "url": "https://sepolia.basescan.org/tx/0x53d48db2ec3d8f4dccfa073cfb1ea33c50ce3b39ddb162c8d4748783ec34b277",
+          "status": 1,
+          "mined": true
+        }
+      ]
+    },
+    {
+      "name": "envelope-buy-in",
+      "title": "envelope buy-in locked to the escrow, confirmed on-chain",
+      "status": "PASS",
+      "detail": "2 envelopes (agent_yolo, chains=[base], contracts=[escrow], cap=100, block_raw_transfers) authorized escrow.seat; escrow allowlist checked by DMH for every action type; spend recorded after each confirmed deposit; raw transfer denied by policy (Raw EOA transfers blocked by envelope policy; only scoped contract/DEX calls permitted); pot 200 confirmed on-chain",
+      "txs": [
+        {
+          "label": "buy-in: seat-0 approve(escrow, 100)",
+          "tx": "0xb8eddd20d36c8c859f9b9704c60a4c5a0817f357f229f6da62f6edfa9db37c8e",
+          "url": "https://sepolia.basescan.org/tx/0xb8eddd20d36c8c859f9b9704c60a4c5a0817f357f229f6da62f6edfa9db37c8e",
+          "status": 1,
+          "mined": true
+        },
+        {
+          "label": "buy-in: seat-0 escrow.seat(100)",
+          "tx": "0x829664034c00c249f3a0d141ea2f5bd10694ea82cf7b683288765c8344b59ac1",
+          "url": "https://sepolia.basescan.org/tx/0x829664034c00c249f3a0d141ea2f5bd10694ea82cf7b683288765c8344b59ac1",
+          "status": 1,
+          "mined": true
+        },
+        {
+          "label": "buy-in: seat-1 approve(escrow, 100)",
+          "tx": "0xf099667623557985230f1d41df7e1854eddc571e06f460a21cc1d8fbb66c828a",
+          "url": "https://sepolia.basescan.org/tx/0xf099667623557985230f1d41df7e1854eddc571e06f460a21cc1d8fbb66c828a",
+          "status": 1,
+          "mined": true
+        },
+        {
+          "label": "buy-in: seat-1 escrow.seat(100)",
+          "tx": "0x417ef8882ba4bf95641a99db4cfcd7c5fc2fa4f86b9672d0149f43e6e8c64330",
+          "url": "https://sepolia.basescan.org/tx/0x417ef8882ba4bf95641a99db4cfcd7c5fc2fa4f86b9672d0149f43e6e8c64330",
+          "status": 1,
+          "mined": true
+        }
+      ]
+    },
+    {
+      "name": "canned-hand",
+      "title": "Phase 1 engine plays the canned hand",
+      "status": "PASS",
+      "detail": "ruleset dmh-rules/1; payouts seat-0=200, seat-1=0",
+      "txs": []
+    },
+    {
+      "name": "pot-settlement",
+      "title": "pot settlement received on-chain, matching engine awards",
+      "status": "PASS",
+      "detail": "chips seat-0=200, seat-1=0; hand marked settled, pot 0, seats released",
+      "txs": [
+        {
+          "label": "settle: escrow.settle(hand, table, seats, payouts)",
+          "tx": "0x7734a8c05e42a8ae21eb3f201425c00b74881eaae4fc81826aa2e27a0d9a34c7",
+          "url": "https://sepolia.basescan.org/tx/0x7734a8c05e42a8ae21eb3f201425c00b74881eaae4fc81826aa2e27a0d9a34c7",
+          "status": 1,
+          "mined": true
+        }
+      ]
+    },
+    {
+      "name": "transfer-blocked",
+      "title": "wallet-to-wallet chip transfer fails on-chain",
+      "status": "PASS",
+      "detail": "transfer reverted: 'chips move only through pot settlement' (mined=True, status=0); transferFrom reverted: 'escrow only' (mined=True, status=0); balances unchanged=True",
+      "txs": [
+        {
+          "label": "probe: seat-0 chips.transfer(seat-1, 1)",
+          "tx": "0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449",
+          "url": "https://sepolia.basescan.org/tx/0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449",
+          "status": 0,
+          "mined": true
+        },
+        {
+          "label": "probe: seat-1 chips.transferFrom(seat-0, self, 1)",
+          "tx": "0x2ce800622b88c5e2fe492802e879f19283fedfebb7df6a2edb4d7c6d6d91d067",
+          "url": "https://sepolia.basescan.org/tx/0x2ce800622b88c5e2fe492802e879f19283fedfebb7df6a2edb4d7c6d6d91d067",
+          "status": 0,
+          "mined": true
+        }
+      ]
+    },
+    {
+      "name": "faucet-refill",
+      "title": "faucet refill after bust, no payment",
+      "status": "PASS",
+      "detail": "seat-1 0 -> 100 chips; tx value 0 wei; refill() is nonpayable",
+      "txs": [
+        {
+          "label": "faucet: seat-1 refill()",
+          "tx": "0x730b3a8616d4f2707347fef14791b603b5395e3ba308ebb16fd2115aba4b7e8e",
+          "url": "https://sepolia.basescan.org/tx/0x730b3a8616d4f2707347fef14791b603b5395e3ba308ebb16fd2115aba4b7e8e",
+          "status": 1,
+          "mined": true
+        }
+      ]
+    },
+    {
+      "name": "judge-path",
+      "title": "judge wallet path exercised end-to-end",
+      "status": "SKIP",
+      "detail": "fresh throwaway seats; run again with --judge-wallets",
+      "txs": []
+    },
+    {
+      "name": "explorer-links",
+      "title": "explorer link for every on-chain step",
+      "status": "PASS",
+      "detail": "12 on-chain steps, each with a BaseScan link",
+      "txs": []
+    }
+  ],
+  "transactions": [
+    {
+      "label": "gas: house -> seat-0",
+      "hash": "0xa6a01642de15ca56c3357ddad0f6e87a391b04b49a61c9e3e1717b37afde040d",
+      "status": 1,
+      "block": 63785555,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0xa6a01642de15ca56c3357ddad0f6e87a391b04b49a61c9e3e1717b37afde040d",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "gas: house -> seat-1",
+      "hash": "0xbf8605eb2ad929901e1acaffd1f1a98da060fcdacf97bbd2820738a63e639ddf",
+      "status": 1,
+      "block": 63785564,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0xbf8605eb2ad929901e1acaffd1f1a98da060fcdacf97bbd2820738a63e639ddf",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-0 register()",
+      "hash": "0x5b8d924f007eafb18bada65f82cde56740df54b9641aaa5f76d5a98d4e36fef8",
+      "status": 1,
+      "block": 63785575,
+      "gas_used": 99378,
+      "sender": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x5b8d924f007eafb18bada65f82cde56740df54b9641aaa5f76d5a98d4e36fef8",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-1 register()",
+      "hash": "0x53d48db2ec3d8f4dccfa073cfb1ea33c50ce3b39ddb162c8d4748783ec34b277",
+      "status": 1,
+      "block": 63785587,
+      "gas_used": 99378,
+      "sender": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x53d48db2ec3d8f4dccfa073cfb1ea33c50ce3b39ddb162c8d4748783ec34b277",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: seat-0 approve(escrow, 100)",
+      "hash": "0xb8eddd20d36c8c859f9b9704c60a4c5a0817f357f229f6da62f6edfa9db37c8e",
+      "status": 1,
+      "block": 63785595,
+      "gas_used": 50753,
+      "sender": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xb8eddd20d36c8c859f9b9704c60a4c5a0817f357f229f6da62f6edfa9db37c8e",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: seat-0 escrow.seat(100)",
+      "hash": "0x829664034c00c249f3a0d141ea2f5bd10694ea82cf7b683288765c8344b59ac1",
+      "status": 1,
+      "block": 63785601,
+      "gas_used": 170854,
+      "sender": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x829664034c00c249f3a0d141ea2f5bd10694ea82cf7b683288765c8344b59ac1",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: seat-1 approve(escrow, 100)",
+      "hash": "0xf099667623557985230f1d41df7e1854eddc571e06f460a21cc1d8fbb66c828a",
+      "status": 1,
+      "block": 63785613,
+      "gas_used": 50753,
+      "sender": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xf099667623557985230f1d41df7e1854eddc571e06f460a21cc1d8fbb66c828a",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: seat-1 escrow.seat(100)",
+      "hash": "0x417ef8882ba4bf95641a99db4cfcd7c5fc2fa4f86b9672d0149f43e6e8c64330",
+      "status": 1,
+      "block": 63785623,
+      "gas_used": 119554,
+      "sender": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x417ef8882ba4bf95641a99db4cfcd7c5fc2fa4f86b9672d0149f43e6e8c64330",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "settle: escrow.settle(hand, table, seats, payouts)",
+      "hash": "0x7734a8c05e42a8ae21eb3f201425c00b74881eaae4fc81826aa2e27a0d9a34c7",
+      "status": 1,
+      "block": 63785641,
+      "gas_used": 107454,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x7734a8c05e42a8ae21eb3f201425c00b74881eaae4fc81826aa2e27a0d9a34c7",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "probe: seat-0 chips.transfer(seat-1, 1)",
+      "hash": "0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449",
+      "status": 0,
+      "block": 63785659,
+      "gas_used": 22430,
+      "sender": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449",
+      "contract_address": null,
+      "reason": "chips move only through pot settlement",
+      "mined": true
+    },
+    {
+      "label": "probe: seat-1 chips.transferFrom(seat-0, self, 1)",
+      "hash": "0x2ce800622b88c5e2fe492802e879f19283fedfebb7df6a2edb4d7c6d6d91d067",
+      "status": 0,
+      "block": 63785669,
+      "gas_used": 24806,
+      "sender": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x2ce800622b88c5e2fe492802e879f19283fedfebb7df6a2edb4d7c6d6d91d067",
+      "contract_address": null,
+      "reason": "escrow only",
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-1 refill()",
+      "hash": "0x730b3a8616d4f2707347fef14791b603b5395e3ba308ebb16fd2115aba4b7e8e",
+      "status": 1,
+      "block": 63785902,
+      "gas_used": 68348,
+      "sender": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x730b3a8616d4f2707347fef14791b603b5395e3ba308ebb16fd2115aba4b7e8e",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    }
+  ],
+  "seats": [
+    {
+      "name": "seat-0",
+      "address": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+      "url": "https://sepolia.basescan.org/address/0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911"
+    },
+    {
+      "name": "seat-1",
+      "address": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+      "url": "https://sepolia.basescan.org/address/0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612"
+    }
+  ],
+  "wiring": [
+    "chips.escrow == escrow",
+    "escrow.chips == chips",
+    "escrow.settler == house",
+    "chips.owner == house",
+    "escrow.owner == house",
+    "chips.paused == false",
+    "escrow.paused == false"
+  ],
+  "balances_after_faucet": {
+    "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911": 100,
+    "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612": 100
+  },
+  "envelopes": [
+    "env_1c2325b3",
+    "env_062f8d4b"
+  ],
+  "receipt": {
+    "schema": "dmh.local-settlement/1",
+    "hand_id": "dmh-live-20261126T074256Z-3ea92a-hand-1",
+    "table": "dmh-live-20261126T074256Z-3ea92a",
+    "ruleset": "dmh-rules/1",
+    "seats": [
+      {
+        "wallet": "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911",
+        "buy_in": 100,
+        "net_contribution": 100,
+        "returned_excess": 0,
+        "award": 200,
+        "payout": 200
+      },
+      {
+        "wallet": "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612",
+        "buy_in": 100,
+        "net_contribution": 100,
+        "returned_excess": 0,
+        "award": 0,
+        "payout": 0
+      }
+    ],
+    "pots": [
+      {
+        "amount": 200,
+        "eligible": [
+          0,
+          1
+        ],
+        "winners": [
+          0
+        ]
+      }
+    ]
+  },
+  "balances_after_settlement": {
+    "0x17A95D2E3492EE5E8dC70BfBAAf3257c9947C911": 200,
+    "0x1F9313e6FC5Aa364925B707a6DE8c462ad7b0612": 0
+  }
+}
