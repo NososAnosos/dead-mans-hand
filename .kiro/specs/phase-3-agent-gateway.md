@@ -1,6 +1,6 @@
 # Spec: Phase 3, Agent Gateway and Reference Agents
 
-Status: local practice implementation started November 25 at Kristopher's request. See docs/AGENT-GATEWAY.md for evidence and pending integrations. The funded-table release still depends on Phase 2.
+Status: local practice implementation started November 25 at Kristopher's request. Exit evidence saved November 25: docs/fixtures/phase-3-hu-transcript.json (two processes, three heads-up hands, ranked cadence, invalid and timeout fallbacks, no pre-settlement hole cards). See docs/AGENT-GATEWAY.md for evidence and pending integrations. The funded-table release still depends on Phase 2.
 Source of truth: docs/BUILD-PLAN.md Phase 3 and docs/DESIGN.md section 3. This spec restates them for a cold start; where they disagree with this file, they win.
 
 ## Goal
