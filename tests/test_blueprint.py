@@ -109,3 +109,22 @@ def test_blueprint_seat_completes_hands_over_tcp_within_the_clock(tmp_path):
         assert 0.0 <= entry["draw"] < 1.0
         assert entry["action"] in entry["distribution"]
         assert abs(sum(entry["distribution"].values()) - 1) < 1e-9
+
+
+def test_blueprint_policy_reports_trained_and_off_tree_outcomes():
+    from gateway.session import Session
+    from solver.agent import BlueprintPolicy
+
+    blueprint = Blueprint()
+    room = Session(2, hands=1, fast=True)
+    obs = room.observe(0)
+    trained_key = f"P:{preflop_key(obs['hole_cards'])}:"
+    blueprint.ssum[trained_key] = {"f": 0.0, "c": 1.0, "p": 0.0}
+
+    policy = BlueprintPolicy(blueprint)
+    policy(obs)
+    assert policy.report == {"outcome": "blueprint"}
+
+    unseen_obs = dict(obs, history=[{"type": "action", "street": "preflop", "action": "bet_to"}] * 5)
+    policy(unseen_obs)
+    assert policy.report == {"outcome": "fallback-off-tree"}

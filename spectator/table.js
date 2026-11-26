@@ -21,6 +21,13 @@
   var source = null;
   var names = null;
   var state = null;
+  var observerCards = null;
+  var seatStatus = {};
+  var seatModels = {};
+  var seatQuip = {};
+  var seatConfigs = {};
+  var isOmniscient = false;
+  var inspectedSeat = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -48,7 +55,8 @@
       stacks: deal.stacks.slice(),
       bets: zeros(n),
       committed: zeros(n),
-      folded: falses(n),
+      folded: deal.stacks.map(function (s) { return s === 0; }),
+      eliminated: deal.stacks.map(function (s) { return s === 0; }),
       board: [],
       street: "preflop",
       currentBet: 0,
@@ -79,17 +87,56 @@
     }
   }
 
+  function speakerLabel(seat, explicitName) {
+    return explicitName || (names && names[seat]) || seatModels[seat] || seatLabel(seat);
+  }
+
+  function addChat(handId, ev) {
+    $("chat-panel").hidden = false;
+    var list = $("chat");
+    var item = el("li", "chat-msg");
+    item.appendChild(el("span", "chat-speaker", speakerLabel(ev.seat, ev.name)));
+    if (ev.to_seat !== null && ev.to_seat !== undefined) {
+      item.appendChild(el("span", "chat-target", " -> " + speakerLabel(ev.to_seat)));
+    }
+    item.appendChild(el("span", "chat-text", ": " + ev.text));
+    list.appendChild(item);
+    while (list.children.length > MAX_LOG) list.removeChild(list.firstChild);
+    $("chat-panel").scrollTop = $("chat-panel").scrollHeight;
+    if (state && state.handId === handId) seatQuip[ev.seat] = ev.text;
+  }
+
   function apply(handId, ev) {
+    if (ev.type === "chat") {
+      addChat(handId, ev);
+      return;
+    }
     if (ev.type === "deal") {
       state = freshHand(handId, ev);
+      observerCards = null;
+      seatStatus = {};
+      seatQuip = {};
       $("receipt-badge").hidden = true;
-      log("Hand " + handId + ": " + state.seats + " seats, button " + seatLabel(ev.button), "hand-start");
+      log("Hand " + handId + ": " + state.seats + " seats, button " + seatLabel(ev.button) +
+        (ev.blinds ? ", blinds " + ev.blinds[0] + "/" + ev.blinds[1] : ""), "hand-start");
       setAction(null, "Cards are in the air");
       return;
     }
     if (!state || state.handId !== handId) return; // wait for the next deal
     var text;
     switch (ev.type) {
+      case "hole-cards":
+        observerCards = ev.cards;
+        break;
+      case "seat-status":
+        if (ev.model) seatModels[ev.seat] = ev.model;
+        var prev = seatConfigs[ev.seat] || {};
+        ["model", "role", "name", "prompt", "chat", "model_port"].forEach(function (k) {
+          if (ev[k] !== undefined) prev[k] = ev[k];
+        });
+        seatConfigs[ev.seat] = prev;
+        if (!ev.hand_id || ev.hand_id === state.handId) seatStatus[ev.seat] = ev;
+        break;
       case "blind":
         put(ev.seat, ev.amount);
         text = "posts blind " + ev.amount;
@@ -170,6 +217,31 @@
 
   function cap(word) { return word.charAt(0).toUpperCase() + word.slice(1); }
 
+  // Observer side-channel: what each seat's driver is doing right now.
+  var OUTCOME_LABELS = {
+    "model": "model", "heuristic": "heuristic", "blueprint": "blueprint",
+    "fallback-off-tree": "off-tree fallback",
+    "fallback-malformed": "bad answer, fallback",
+    "fallback-off-menu": "off-menu answer, fallback",
+    "fallback-budget": "too slow, fallback",
+    "fallback-timeout": "too slow, fallback",
+    "fallback-late": "too late, fallback",
+    "fallback-error": "model error, fallback",
+    "fallback-silent": "no response, fallback",
+    "rejected": "rejected action"
+  };
+
+  function statusBadge(st) {
+    if (!st || st.state === "waiting" || st.state === "done") return null;
+    if (st.state === "thinking") return el("span", "seat-status thinking", "thinking…");
+    if (st.state !== "acted") return null;
+    var label = OUTCOME_LABELS[st.outcome] || st.outcome || st.action || "";
+    if (st.latency_ms !== undefined) label += " · " + (st.latency_ms / 1000).toFixed(1) + "s";
+    var kind = st.outcome === "model" || st.outcome === "blueprint" ? "good"
+      : st.outcome === "fallback-off-tree" || st.outcome === "heuristic" ? "dim" : "bad";
+    return el("span", "seat-status " + kind, label);
+  }
+
   function cardText(card) {
     var rank = card.charAt(0) === "T" ? "10" : card.charAt(0);
     return rank + SUITS[card.charAt(1)];
@@ -228,12 +300,18 @@
       var pos = layout[i];
       var seat = el("div", "seat pos-" + pos + (TOP_POSITIONS[pos] ? " top" : ""));
       seat.setAttribute("data-seat", String(i));
-      if (state.folded[i]) seat.classList.add("folded");
+      if (state.eliminated && state.eliminated[i]) seat.classList.add("eliminated");
+      else if (state.folded[i]) seat.classList.add("folded");
       if (state.actor === i) seat.classList.add("acting");
+      if (seatStatus[i] && seatStatus[i].state === "thinking") seat.classList.add("thinking");
       if (awards[i] !== undefined) seat.classList.add("winner");
 
       var cards = el("div", "seat-cards");
-      if (revealed[i]) {
+      if (observerCards && observerCards[i]) {
+        // Observer view: every hand face up; dimmed once folded or mucked.
+        var dim = state.folded[i] || (settled && !revealed[i]);
+        observerCards[i].forEach(function (c) { cards.appendChild(cardNode(c, dim ? "mucked" : "observer")); });
+      } else if (revealed[i]) {
         revealed[i].forEach(function (c) { cards.appendChild(cardNode(c)); });
       } else if (!state.folded[i]) {
         // Face down; after settlement an untabled hand stays mucked.
@@ -242,14 +320,25 @@
       }
 
       var plate = el("div", "seat-plate");
+      plate.tabIndex = 0;
+      plate.setAttribute("role", "button");
+      plate.setAttribute("data-seat", String(i));
+      plate.setAttribute("aria-label", "Inspect " + speakerLabel(i));
       plate.appendChild(el("span", "seat-name", seatLabel(i)));
-      plate.appendChild(el("span", "seat-role", names && names[i] ? names[i] : ""));
+      plate.appendChild(el("span", "seat-role", (names && names[i]) || seatModels[i] || ""));
+      if (names && names[i] && seatModels[i] && seatModels[i] !== names[i]) {
+        plate.appendChild(el("span", "seat-model", seatModels[i]));
+      }
       var allIn = !settled && !state.folded[i] && state.stacks[i] === 0;
       plate.appendChild(el("span", "seat-stack", state.stacks[i] + " chips" + (allIn ? " · all in" : "")));
       if (state.button === i) plate.appendChild(el("span", "dealer", "D"));
+      var statusNode = statusBadge(seatStatus[i]);
+      if (statusNode) plate.appendChild(statusNode);
 
       var bet = el("div", "seat-bet", state.bets[i] > 0 ? state.bets[i] : "");
-      var noteText = state.note[i] || (state.folded[i] ? "folded" : "");
+      var noteText = (state.eliminated && state.eliminated[i])
+        ? "eliminated"
+        : (state.note[i] || (state.folded[i] ? "folded" : ""));
       if (settled && !revealed[i] && !state.folded[i] && awards[i] === undefined) noteText = "mucked";
       var note = el("div", "seat-note", noteText);
 
@@ -259,8 +348,70 @@
       seat.appendChild(cards);
       seat.appendChild(plate);
       seat.appendChild(note);
+      if (seatQuip[i]) seat.appendChild(el("div", "seat-quip", '"' + seatQuip[i] + '"'));
       seats.appendChild(seat);
     }
+    renderRoster(n);
+    if (inspectedSeat !== null) renderSeatModal();
+  }
+
+  function renderRoster(n) {
+    var roster = $("roster");
+    if (!roster) return;
+    roster.textContent = "";
+    for (var i = 0; i < n; i++) {
+      var chip = el("button", "roster-chip", seatLabel(i) + " · " + speakerLabel(i));
+      chip.type = "button";
+      chip.setAttribute("data-seat", String(i));
+      if (seatStatus[i] && seatStatus[i].state === "thinking") chip.classList.add("thinking");
+      if (inspectedSeat === i) chip.classList.add("active");
+      roster.appendChild(chip);
+    }
+  }
+
+  function statusSummary(st) {
+    if (!st || st.state === "waiting") return "Waiting";
+    if (st.state === "done") return "Session done";
+    if (st.state === "thinking") return "Thinking...";
+    if (st.state !== "acted") return "Waiting";
+    var label = OUTCOME_LABELS[st.outcome] || st.outcome || st.action || "acted";
+    if (st.action) label = st.action + " (" + label + ")";
+    if (st.latency_ms !== undefined) label += " · " + (st.latency_ms / 1000).toFixed(1) + "s";
+    return label;
+  }
+
+  function renderSeatModal() {
+    if (inspectedSeat === null) return;
+    var i = inspectedSeat;
+    var cfg = seatConfigs[i] || {};
+    var label = speakerLabel(i, cfg.name);
+    $("seat-modal-title").textContent = seatLabel(i) + " · " + label;
+    var driver = cfg.model || (names && names[i]) || "Unknown";
+    if (cfg.model_port) driver += " (port " + cfg.model_port + ")";
+    $("cfg-driver").textContent = driver;
+    $("cfg-role").textContent = cfg.role || (names && names[i]) || "-";
+    $("cfg-chat").textContent = cfg.chat === true ? "Enabled" : cfg.chat === false ? "Off" : "Unknown";
+    $("cfg-status").textContent = statusSummary(seatStatus[i]);
+    $("cfg-stack").textContent = state && state.stacks[i] !== undefined ? state.stacks[i] + " chips" : "-";
+    $("cfg-prompt").textContent = cfg.prompt || (isOmniscient
+      ? "Waiting for seat driver metadata."
+      : "Style prompt is only visible in live observer mode.");
+    $("cfg-scope").textContent = "Observer view (read-only). In production you can only edit your own seat.";
+  }
+
+  function openSeatModal(seat) {
+    inspectedSeat = seat;
+    renderSeatModal();
+    var modal = $("seat-modal");
+    if (modal && !modal.open) modal.showModal();
+    if (state) renderRoster(state.seats);
+  }
+
+  function closeSeatModal() {
+    inspectedSeat = null;
+    var modal = $("seat-modal");
+    if (modal && modal.open) modal.close();
+    if (state) renderRoster(state.seats);
   }
 
   function log(text, className) {
@@ -278,6 +429,16 @@
   function connect() {
     if (source) source.close();
     state = null;
+    observerCards = null;
+    seatStatus = {};
+    seatModels = {};
+    seatQuip = {};
+    seatConfigs = {};
+    isOmniscient = false;
+    closeSeatModal();
+    $("roster").textContent = "";
+    $("chat").textContent = "";
+    $("chat-panel").hidden = true;
     $("log").textContent = "";
     $("seats").textContent = "";
     $("board").textContent = "";
@@ -287,8 +448,10 @@
     source.addEventListener("meta", function (e) {
       var meta = JSON.parse(e.data);
       names = meta.names || null;
+      isOmniscient = Boolean(meta.omniscient);
       var badge = $("feed-mode");
-      badge.textContent = meta.mode === "live" ? "Live" : "Replay";
+      badge.textContent = meta.mode === "live"
+        ? (meta.omniscient ? "Live · observer view" : "Live") : "Replay";
       badge.className = "badge " + (meta.mode === "live" ? "live" : "replay");
       $("feed-source").textContent = meta.source || "";
       $("restart").textContent = meta.mode === "live" ? "Reconnect" : "Restart replay";
@@ -342,6 +505,29 @@
       $("gate-refused").hidden = false;
     });
     $("restart").addEventListener("click", connect);
+    $("roster").addEventListener("click", function (e) {
+      var btn = e.target.closest(".roster-chip");
+      if (btn) openSeatModal(Number(btn.getAttribute("data-seat")));
+    });
+    $("seats").addEventListener("click", function (e) {
+      var plate = e.target.closest(".seat-plate");
+      if (plate) openSeatModal(Number(plate.getAttribute("data-seat")));
+    });
+    $("seats").addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var plate = e.target.closest(".seat-plate");
+      if (!plate) return;
+      e.preventDefault();
+      openSeatModal(Number(plate.getAttribute("data-seat")));
+    });
+    $("seat-modal-close").addEventListener("click", closeSeatModal);
+    $("seat-modal").addEventListener("click", function (e) {
+      if (e.target === $("seat-modal")) closeSeatModal();
+    });
+    $("seat-modal").addEventListener("close", function () {
+      inspectedSeat = null;
+      if (state) renderRoster(state.seats);
+    });
     loadRatings();
     if (storedConsent()) openTable();
   });

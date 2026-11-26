@@ -6,6 +6,7 @@ import os
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from gateway.session import Reject, Session
 
@@ -35,28 +36,37 @@ def authenticated_handler(session, seat_for_token):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _read_json_body(self):
+            if self.headers.get("Transfer-Encoding") is not None:
+                raise Reject(400, "fixed length required")
+            size = self.headers.get("Content-Length", "")
+            if not size.isascii() or not size.isdigit() or len(size) > 4 or int(size) > 4096:
+                raise Reject(400, "expected JSON body up to 4096 bytes")
+            try:
+                return json.loads(self.rfile.read(int(size)))
+            except (ValueError, RecursionError):
+                raise Reject(400, "malformed JSON") from None
+
         def route(self):
             try:
                 auth = self.headers.get("Authorization", "")
                 seat = seat_for_token(auth[7:]) if auth.startswith("Bearer ") else None
                 if seat is None:
                     raise Reject(401, "seat token required")
-                if self.command == "GET" and self.path == "/observation":
+                parsed = urlsplit(self.path)
+                path = parsed.path
+                if self.command == "GET" and path == "/observation":
                     obs = session.observe(seat)
                     return self.reply(202 if "waiting_for_seats" in obs else 200, obs)
-                if self.command == "GET" and self.path == "/history":
+                if self.command == "GET" and path == "/history":
                     return self.reply(200, {"hands": session.public_hands()})
-                if self.command == "POST" and self.path == "/action":
-                    if self.headers.get("Transfer-Encoding") is not None:
-                        raise Reject(400, "fixed length required")
-                    size = self.headers.get("Content-Length", "")
-                    if not size.isascii() or not size.isdigit() or len(size) > 4 or int(size) > 4096:
-                        raise Reject(400, "expected JSON body up to 4096 bytes")
-                    try:
-                        body = json.loads(self.rfile.read(int(size)))
-                    except (ValueError, RecursionError):
-                        raise Reject(400, "malformed JSON") from None
-                    return self.reply(200, session.submit(seat, body))
+                if self.command == "GET" and path == "/chat":
+                    name = parse_qs(parsed.query).get("name", [None])[0]
+                    return self.reply(200, session.recent_chat(seat=seat, name=name))
+                if self.command == "POST" and path == "/action":
+                    return self.reply(200, session.submit(seat, self._read_json_body()))
+                if self.command == "POST" and path == "/chat":
+                    return self.reply(200, session.post_chat(seat, self._read_json_body()))
                 raise Reject(404, "unknown route")
             except Reject as error:
                 # A rejected POST can leave unread bytes on this connection.

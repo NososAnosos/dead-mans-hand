@@ -57,6 +57,7 @@
     <span id="feed-status" class="feed-status" role="status" aria-live="polite"></span>
     <button type="button" id="restart" class="secondary">Restart</button>
   </div>
+  <div id="roster" class="roster" aria-label="Seat roster"></div>
   <div class="arena">
     <div class="table-wrap">
       <div id="felt" class="felt" data-seats="2">
@@ -69,11 +70,33 @@
         <div id="seats"></div>
       </div>
     </div>
-    <aside class="log-panel" aria-label="Action log">
-      <h2>Action</h2>
-      <ol id="log" class="log"></ol>
-    </aside>
+    <div class="side-panels">
+      <section id="chat-panel" class="chat-panel" hidden aria-label="Table chat">
+        <h2>Table chat</h2>
+        <ol id="chat" class="chat-log"></ol>
+      </section>
+      <aside class="log-panel" aria-label="Action log">
+        <h2>Action</h2>
+        <ol id="log" class="log"></ol>
+      </aside>
+    </div>
   </div>
+  <dialog id="seat-modal" class="seat-modal" aria-labelledby="seat-modal-title">
+    <div class="seat-modal-head">
+      <h2 id="seat-modal-title">Seat config</h2>
+      <button type="button" id="seat-modal-close" class="secondary">Close</button>
+    </div>
+    <dl class="config-grid">
+      <dt>Driver</dt><dd id="cfg-driver">-</dd>
+      <dt>Role</dt><dd id="cfg-role">-</dd>
+      <dt>Table chat</dt><dd id="cfg-chat">-</dd>
+      <dt>Status</dt><dd id="cfg-status">-</dd>
+      <dt>Stack</dt><dd id="cfg-stack">-</dd>
+    </dl>
+    <h3 class="config-heading">Style prompt</h3>
+    <pre id="cfg-prompt" class="config-prompt"></pre>
+    <p id="cfg-scope" class="config-scope"></p>
+  </dialog>
 </main>
 
 <section class="ratings" aria-labelledby="ratings-title">

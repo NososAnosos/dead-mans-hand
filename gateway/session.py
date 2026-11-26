@@ -12,6 +12,22 @@ from engine.engine import Hand, HandConfig
 ACTIONS = {"check": Check, "fold": Fold, "call": Call, "bet_to": BetTo,
            "raise_to": RaiseTo, "all_in": AllIn}
 
+BLIND_LEVELS = [(5, 10), (10, 20), (20, 40), (40, 80), (80, 160), (150, 300), (300, 600)]
+
+
+def _is_addressed(msg, seat, name=None):
+    if msg["seat"] == seat:
+        return False
+    if msg.get("to_seat") == seat:
+        return True
+    low = msg["text"].lower()
+    if f"seat {seat + 1}" in low:
+        return True
+    if not name:
+        return False
+    base = name.split("(", 1)[0].strip().lower()
+    return name.lower() in low or (bool(base) and base in low)
+
 
 class Reject(ValueError):
     def __init__(self, status, message):
@@ -21,7 +37,7 @@ class Reject(ValueError):
 
 class Session:
     def __init__(self, seats=6, hands=3, seconds=5.0, fast=False, clock=time.monotonic,
-                 wait_for_seats=False, *, first_hand=None):
+                 wait_for_seats=False, *, first_hand=None, tournament=False, blind_interval=6):
         if not 2 <= seats <= 6 or hands < 1 or not 0.001 <= seconds <= 300:
             raise ValueError("expected 2-6 seats, positive hands and a clock of 0.001 to 300 seconds")
         self.lock = RLock()
@@ -29,29 +45,78 @@ class Session:
         self.seconds = seconds
         self.fast = fast
         self.hand_limit = hands
+        self.total_seats = seats
+        self.tournament = tournament
+        self.blind_interval = max(1, blind_interval)
         self.hand_id = 0
         self.waiting = set(range(seats)) if wait_for_seats else set()
         self.records = []
+        self.chat = []
+        self._chat_seq = 0
+        self.eliminations = []
+        self.champion = None
+        self.table_stacks = list(first_hand.config.stacks) if first_hand else [1000] * seats
+        self._active_seats = list(range(seats))
+        self._active_map = {s: s for s in range(seats)}
+        self._button_ring = -1
+        self.blinds = (first_hand.config.small_blind, first_hand.config.big_blind) if first_hand else (5, 10)
         self.done = False
         if first_hand is not None and len(first_hand.config.stacks) != seats:
             raise ValueError("funded hand does not match seat count")
-        self._deal(first_hand.config.stacks if first_hand else [1000] * seats,
-                   self.clock(), first_hand)
+        self._deal(self.table_stacks, self.clock(), first_hand)
+
+    def table_seat(self, sub_seat):
+        return self._active_seats[sub_seat]
+
+    def _blind_level(self):
+        if not self.tournament:
+            return 5, 10
+        idx = min((self.hand_id - 1) // self.blind_interval, len(BLIND_LEVELS) - 1)
+        return BLIND_LEVELS[idx]
 
     def _deal(self, stacks, start, hand=None):
         self.hand_id += 1
-        n = len(stacks)
-        if hand is None:
-            hand = Hand(HandConfig([str(i) for i in range(n)], stacks, (self.hand_id - 1) % n, 5, 10))
+        self.table_stacks = list(stacks)
+        if self.tournament and hand is None:
+            active = [i for i in range(self.total_seats) if self.table_stacks[i] > 0]
+            if self.hand_id == 1 or self._button_ring < 0:
+                btn_seat = active[0]
+            else:
+                ahead = [s for s in active if s > self._button_ring]
+                btn_seat = ahead[0] if ahead else active[0]
+            self._button_ring = btn_seat
+            btn_sub = active.index(btn_seat)
+            self._active_seats = active
+            self._active_map = {s: k for k, s in enumerate(active)}
+            sb_amt, bb_amt = self._blind_level()
+            self.blinds = (sb_amt, bb_amt)
+            hand = Hand(HandConfig([str(s) for s in active],
+                                   [self.table_stacks[s] for s in active],
+                                   btn_sub, sb_amt, bb_amt))
+        else:
+            n = len(self.table_stacks)
+            self._active_seats = list(range(n))
+            self._active_map = {i: i for i in range(n)}
+            if hand is None:
+                hand = Hand(HandConfig([str(i) for i in range(n)], self.table_stacks,
+                                       (self.hand_id - 1) % n, 5, 10))
+            self.blinds = (hand.config.small_blind, hand.config.big_blind)
         self.hand = hand
         config = hand.config
+        n_act = len(self._active_seats)
         self.turn = 0
-        sb = config.button if n == 2 else (config.button + 1) % n
-        bb = (sb + 1) % n
+        sb = config.button if n_act == 2 else (config.button + 1) % n_act
+        bb = (sb + 1) % n_act
+        deal_ev = {"type": "deal", "button": self._active_seats[config.button],
+                   "stacks": list(self.table_stacks)}
+        if self.tournament:
+            deal_ev["blinds"] = [config.small_blind, config.big_blind]
         self.history = [
-            {"type": "deal", "button": config.button, "stacks": list(stacks)},
-            {"type": "blind", "seat": sb, "amount": min(config.small_blind, stacks[sb])},
-            {"type": "blind", "seat": bb, "amount": min(config.big_blind, stacks[bb])},
+            deal_ev,
+            {"type": "blind", "seat": self._active_seats[sb],
+             "amount": min(config.small_blind, config.stacks[sb])},
+            {"type": "blind", "seat": self._active_seats[bb],
+             "amount": min(config.big_blind, config.stacks[bb])},
         ]
         self._slot(start)
         if self.hand.is_complete:
@@ -83,16 +148,43 @@ class Session:
                 self.history.append({"type": "board", "street": street, "cards": board[start:end]})
 
     def _finish(self):
-        self.history.append({"type": "settled", **self.hand.public_record(),
-                             "stacks": self.hand.stacks})
+        start_stacks = list(self.table_stacks)
+        for k, seat in enumerate(self._active_seats):
+            self.table_stacks[seat] = self.hand.stacks[k]
+        rec = self.hand.public_record()
+        m = self._active_seats
+        mapped = {
+            "board": rec["board"],
+            "pots": [
+                {"amount": p["amount"], "eligible": [m[s] for s in p["eligible"]],
+                 "winners": [m[s] for s in p["winners"]]}
+                for p in rec["pots"]
+            ],
+            "hole_cards": {m[s]: cards for s, cards in rec["hole_cards"].items()},
+            "awards": {m[s]: amt for s, amt in rec["awards"].items()},
+            "returned_excess": {m[s]: amt for s, amt in rec["returned_excess"].items()},
+            "showdown_reveals": [m[s] for s in rec["showdown_reveals"]],
+        }
+        self.history.append({"type": "settled", **mapped, "stacks": list(self.table_stacks)})
         self.records.append({"hand_id": self.hand_id, "ruleset": self.hand.ruleset_version,
                              "history": deepcopy(self.history)})
-        self.done = self.hand_id >= self.hand_limit or 0 in self.hand.stacks
+        if self.tournament:
+            already = {e["seat"] for e in self.eliminations}
+            busted = [s for s in self._active_seats if self.table_stacks[s] == 0 and s not in already]
+            for s in sorted(busted, key=lambda seat: (start_stacks[seat], -seat)):
+                place = self.total_seats - len(self.eliminations)
+                self.eliminations.append({"seat": s, "hand_id": self.hand_id, "place": place})
+            alive = [i for i, st in enumerate(self.table_stacks) if st > 0]
+            self.done = len(alive) <= 1 or self.hand_id >= self.hand_limit
+            if len(alive) == 1:
+                self.champion = alive[0]
+        else:
+            self.done = self.hand_id >= self.hand_limit or 0 in self.hand.stacks
 
     def _release(self, at):
         hand = self.hand
         if hand.is_complete:
-            self._deal(hand.stacks, at)
+            self._deal(self.table_stacks, at)
             return
         if self.pending is None:
             kind = "check" if hand.legal_actions().can_check else "fold"
@@ -101,7 +193,7 @@ class Session:
         else:
             kind, action = self.pending
             reason = "agent"
-        event = {"type": "action", "seat": hand.actor, "street": hand.street,
+        event = {"type": "action", "seat": self._active_seats[hand.actor], "street": hand.street,
                  "action": kind, "source": reason, **asdict(action)}
         board = hand.board
         hand.apply(action)
@@ -135,19 +227,34 @@ class Session:
                 self._slot(now)
             self._advance(now)
             hand = self.hand
-            legal = self._legal() if seat == hand.actor else None
+            sub = self._active_map.get(seat)
+            n = self.total_seats
+            folded = [True] * n
+            all_in = [False] * n
+            street_contrib = [0] * n
+            contribs = [0] * n
+            for k, s in enumerate(self._active_seats):
+                f = hand.folded[k]
+                folded[s] = f
+                all_in[s] = not hand.is_complete and not f and hand.stacks[k] == 0
+                street_contrib[s] = hand.street_contributions[k]
+                contribs[s] = hand.contributions[k]
+            legal = self._legal() if (sub is not None and sub == hand.actor) else None
+            acting_seat = self._active_seats[hand.actor] if hand.actor is not None else None
             return {
                 "schema": "holdem.obs/1", "hand_id": self.hand_id, "turn": self.turn,
                 "ruleset": hand.ruleset_version, "seat": seat, "street": hand.street,
-                "hole_cards": hand.hole_cards[seat], "board": hand.board,
+                "hole_cards": hand.hole_cards[sub] if sub is not None else [], "board": hand.board,
                 "pot_total": 0 if hand.is_complete else sum(hand.contributions),
                 "amount_to_call": legal["call_amount"] if legal else 0,
-                "stacks": hand.stacks, "folded": hand.folded,
-                "all_in": [not hand.is_complete and not folded and stack == 0
-                           for folded, stack in zip(hand.folded, hand.stacks)],
-                "street_contributions": hand.street_contributions,
-                "contributions": hand.contributions, "button_seat": hand.config.button,
-                "acting_seat": hand.actor, "legal": legal, "history": deepcopy(self.history),
+                "stacks": list(self.table_stacks) if hand.is_complete else [
+                    hand.stacks[self._active_map[i]] if i in self._active_map else 0 for i in range(n)
+                ],
+                "folded": folded,
+                "all_in": all_in,
+                "street_contributions": street_contrib,
+                "contributions": contribs, "button_seat": self._active_seats[hand.config.button],
+                "acting_seat": acting_seat, "legal": legal, "history": deepcopy(self.history),
                 "time_remaining_ms": 0 if hand.is_complete else max(0, int((self.deadline - now)*1000)),
                 "time_bank_ms": 0, "rng_commitment": hand.commitment, "session_done": self.done,
             }
@@ -163,7 +270,8 @@ class Session:
             for field, expected in (("hand_id", self.hand_id), ("turn", self.turn)):
                 if type(body.get(field)) is not int or body[field] != expected:
                     raise Reject(409, "stale or missing decision id")
-            if seat != self.hand.actor or self.pending is not None or self.rejected >= 2:
+            sub = self._active_map.get(seat)
+            if sub is None or sub != self.hand.actor or self.pending is not None or self.rejected >= 2:
                 raise Reject(409, "seat cannot act on this decision")
             try:
                 self.pending = self._parse(body)
@@ -199,3 +307,81 @@ class Session:
                 or kind == "all_in" and not legal["can_all_in"]):
             raise ValueError("action unavailable")
         return kind, ACTIONS[kind]()
+
+    def _chat_budget(self, seat, name=None):
+        hand_msgs = [m for m in self.chat if m["hand_id"] == self.hand_id]
+        sent = [m for m in hand_msgs if m["seat"] == seat]
+        last_self_id = sent[-1]["id"] if sent else 0
+        addressed = any(_is_addressed(m, seat, name) for m in hand_msgs if m["id"] > last_self_id)
+        can_speak = (
+            len(hand_msgs) < 8
+            and (len(sent) == 0 or (len(sent) == 1 and addressed))
+        )
+        return can_speak, addressed
+
+    def recent_chat(self, seat=None, name=None, max_messages=10, max_hand_age=2):
+        with self.lock:
+            cutoff = self.hand_id - max_hand_age
+            items = []
+            for msg in self.chat:
+                if cutoff <= msg["hand_id"] <= self.hand_id:
+                    entry = dict(msg)
+                    entry["hands_ago"] = self.hand_id - msg["hand_id"]
+                    entry["turns_ago"] = (self.turn - msg["turn"]) if msg["hand_id"] == self.hand_id else None
+                    if seat is not None:
+                        entry["addressed_to_you"] = _is_addressed(msg, seat, name)
+                    items.append(entry)
+            items = items[-max_messages:]
+            if seat is not None:
+                can_speak, addressed = self._chat_budget(seat, name)
+            else:
+                can_speak, addressed = False, False
+            return {
+                "hand_id": self.hand_id,
+                "turn": self.turn,
+                "messages": items,
+                "can_speak": can_speak,
+                "addressed_since_last": addressed,
+            }
+
+    def post_chat(self, seat, body):
+        with self.lock:
+            if not isinstance(body, dict) or body.get("schema") != "holdem.chat/1":
+                raise Reject(400, "expected holdem.chat/1")
+            raw_text = body.get("text")
+            if not isinstance(raw_text, str):
+                raise Reject(400, "chat text must be 1 to 160 characters")
+            text = " ".join(raw_text.split())
+            if not 1 <= len(text) <= 160:
+                raise Reject(400, "chat text must be 1 to 160 characters")
+            raw_name = body.get("name")
+            name = None
+            if raw_name is not None:
+                if not isinstance(raw_name, str):
+                    raise Reject(400, "invalid chat name")
+                cleaned = " ".join(raw_name.split())
+                if len(cleaned) > 40:
+                    raise Reject(400, "invalid chat name")
+                name = cleaned or None
+            to_seat = body.get("to_seat")
+            seats = self.total_seats
+            if to_seat is not None:
+                if type(to_seat) is not int or not 0 <= to_seat < seats or to_seat == seat:
+                    raise Reject(400, "invalid to_seat")
+            if any(m["text"].lower() == text.lower() for m in self.chat[-4:]):
+                raise Reject(429, "duplicate chat message")
+            can_speak, _ = self._chat_budget(seat, name)
+            if not can_speak:
+                raise Reject(429, "chat cooldown for this hand")
+            self._chat_seq += 1
+            msg = {
+                "id": self._chat_seq,
+                "hand_id": self.hand_id,
+                "turn": self.turn,
+                "seat": seat,
+                "name": name,
+                "to_seat": to_seat,
+                "text": text,
+            }
+            self.chat.append(msg)
+            return {"accepted": True, "message": dict(msg)}

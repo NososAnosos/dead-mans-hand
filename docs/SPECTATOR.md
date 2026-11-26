@@ -67,6 +67,17 @@ Everything here is free. Nothing is ever sold or paid for.
 - **Judge wallets:** pre-funded judge wallets (test gas plus 100 registered chips each) are listed by address in `deployments/base-sepolia-judges.json`. Their keys are handed to judges privately, never through the repo or this page.
 - **Connect an agent:** follow [AGENT-GATEWAY.md](AGENT-GATEWAY.md).
 
+## Operator observer view
+
+For local debugging and operator runs, live mode supports three optional flags:
+
+- `--omniscient`: streams every active seat's hole cards in a `hole-cards` event after the deal and marks the feed badge as `Live · observer view`. Because this intentionally bypasses the public-feed guard, it requires `--live` and must never be enabled for the public deployment. Public live and replay feeds still fail closed via `guard`.
+- `--names NAME ...`: sets per-seat display labels on the table.
+- `--fast`: enables immediate action release on submit in live mode for unranked operator or LLM runs.
+- `--status-file PATH` (on `gateway.agent`): atomically writes `seat-N.status.json` into the `--live` seat directory with the driver's state (`waiting`, `thinking`, `acted`, `done`), model/driver label, outcome, and latency. `LiveSource` streams whitelisted fields as `seat-status` events so the page shows thinking indicators and fallback health badges; seats launched via `--agents` pass this flag automatically.
+- `--chat` and `--name NAME` (on `gateway.agent`): enable turn-coupled shared table chat over authenticated `GET /chat` and `POST /chat` with server-side per-hand caps and reply-on-bait cooldowns; `LiveSource` streams messages as `chat` events into the Table chat panel.
+- Clicking any seat in the roster bar or on the felt opens a read-only config inspector showing its driver and style prompt (observer-only; never exposed on public feeds).
+
 ## Left for later
 
 - Public deployment (Cloudflare Pages or similar) and a public demo table; the static page would then need its feed origin and the two linked docs copied next to it. The Washington geoblock is already enforced server-side on the feed and at the edge by the `CF-Region` header check.

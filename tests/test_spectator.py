@@ -392,3 +392,69 @@ def test_ratings_placeholder_is_served():
     data = json.loads(raw)
     assert data["schema"] == "dmh.ratings/1"
     assert data["status"] == "pending" and data["entries"] == []
+
+
+def test_omniscient_live_source_streams_hole_cards_and_whitelisted_status(tmp_path):
+    room = Session(2, hands=1, seconds=100)
+    (tmp_path / "seat-0.status.json").write_text(json.dumps({
+        "state": "thinking",
+        "hand_id": 1,
+        "turn": 0,
+        "street": "preflop",
+        "model": "qwen2.5:7b",
+        "role": "model",
+        "name": "Marrow (TAG)",
+        "prompt": "Play tight-aggressive.",
+        "chat": True,
+        "model_port": 18933,
+        "latency_ms": 1200,
+        "infoset": "P:AKs:",
+        "secret": "do-not-stream",
+    }))
+
+    public = spectator.LiveSource(room, poll=0, status_dir=tmp_path)
+    assert public.meta()["omniscient"] is False
+    public_events = [ev for _, ev in itertools.islice(public.events(sleep=lambda _: None), 4)]
+    assert [ev["type"] for ev in public_events] == ["deal", "blind", "blind", "seat-status"]
+    assert "prompt" not in public_events[3]
+    assert "model_port" not in public_events[3]
+
+    observer = spectator.LiveSource(
+        room, poll=0, omniscient=True, status_dir=tmp_path, names=["house", "qwen2.5:7b"]
+    )
+    meta = observer.meta()
+    assert meta["omniscient"] is True
+    assert meta["names"] == ["house", "qwen2.5:7b"]
+
+    events = [ev for _, ev in itertools.islice(observer.events(sleep=lambda _: None), 5)]
+    hole_events = [ev for ev in events if ev["type"] == "hole-cards"]
+    assert len(hole_events) == 1
+    assert hole_events[0]["cards"] == {0: room.hand.hole_cards[0], 1: room.hand.hole_cards[1]}
+
+    status_events = [ev for ev in events if ev["type"] == "seat-status"]
+    assert len(status_events) == 1
+    status_ev = status_events[0]
+    assert status_ev["seat"] == 0
+    assert status_ev["state"] == "thinking"
+    assert status_ev["model"] == "qwen2.5:7b"
+    assert status_ev["role"] == "model"
+    assert status_ev["name"] == "Marrow (TAG)"
+    assert status_ev["prompt"] == "Play tight-aggressive."
+    assert status_ev["chat"] is True
+    assert status_ev["model_port"] == 18933
+    assert status_ev["latency_ms"] == 1200
+    assert "infoset" not in status_ev
+    assert "secret" not in status_ev
+
+
+def test_live_source_streams_chat_events():
+    room = Session(2, hands=1, seconds=100)
+    room.post_chat(0, {"schema": "holdem.chat/1", "text": "Your call, Seat 2.", "name": "Marrow", "to_seat": 1})
+    source = spectator.LiveSource(room, poll=0)
+    events = [ev for _, ev in itertools.islice(source.events(sleep=lambda _: None), 4)]
+    chat_events = [ev for ev in events if ev["type"] == "chat"]
+    assert len(chat_events) == 1
+    assert chat_events[0]["seat"] == 0
+    assert chat_events[0]["name"] == "Marrow"
+    assert chat_events[0]["to_seat"] == 1
+    assert chat_events[0]["text"] == "Your call, Seat 2."

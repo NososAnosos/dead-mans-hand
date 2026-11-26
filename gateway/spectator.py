@@ -148,32 +148,71 @@ class ReplaySource:
 
 
 class LiveSource:
-    """Streams a running Session's public history as actions are released."""
+    """Streams a running Session's public history as actions are released.
+
+    Observer extras (operator use only):
+      names       seat labels shown on the page (who drives each seat).
+      status_dir  directory of agent StatusWriter files (seat-N.status.json);
+                  changes stream as `seat-status` events with whitelisted fields.
+      omniscient  emit each live hand's hole cards as a `hole-cards` event.
+                  This deliberately bypasses the public-feed guard and must
+                  never be used for the public deployment.
+    """
 
     mode = "live"
 
-    def __init__(self, session, poll=0.1, heartbeat=15.0, names=None, label="gateway session"):
+    STATUS_FIELDS = ("state", "street", "turn", "hand_id", "action", "outcome", "latency_ms", "model")
+    OBSERVER_STATUS_FIELDS = ("role", "name", "prompt", "chat", "model_port")
+
+    def __init__(self, session, poll=0.1, heartbeat=15.0, names=None, label="gateway session",
+                 omniscient=False, status_dir=None):
         self.session = session
         self.poll = poll
         self.heartbeat = heartbeat
         self.names = list(names) if names else None
         self.label = label
+        self.omniscient = omniscient
+        self.status_dir = Path(status_dir) if status_dir else None
 
     def meta(self):
         with self.session.lock:
-            seats = len(self.session.hand.config.stacks)
+            seats = getattr(self.session, "total_seats", len(self.session.hand.config.stacks))
+            tournament = bool(getattr(self.session, "tournament", False))
         return {"mode": self.mode, "source": self.label, "seats": seats,
-                "names": self.names, "loop": False}
+                "names": self.names, "loop": False, "omniscient": self.omniscient,
+                "tournament": tournament}
 
     def pause_after(self, event):
         return 0
 
     def events(self, sleep=time.sleep):
-        return guard(self._poll(sleep))
+        items = self._poll(sleep)
+        # The guard enforces the public showdown policy; the omniscient
+        # observer view intentionally shows more and skips it.
+        return items if self.omniscient else guard(items)
+
+    def _status_updates(self, seen):
+        allowed = self.STATUS_FIELDS + self.OBSERVER_STATUS_FIELDS if self.omniscient else self.STATUS_FIELDS
+        updates = []
+        for path in sorted(self.status_dir.glob("seat-*.status.json")):
+            try:
+                seat = int(path.name.split("-")[1].split(".")[0])
+                data = json.loads(path.read_text())
+            except (OSError, ValueError, IndexError):
+                continue
+            key = json.dumps(data, sort_keys=True)
+            if seen.get(seat) == key or not isinstance(data, dict):
+                continue
+            seen[seat] = key
+            updates.append((seat, {k: data[k] for k in allowed if k in data}))
+        return updates
 
     def _poll(self, sleep):
         session = self.session
         next_hand, pos, idle = 1, 0, 0.0
+        chat_pos = 0
+        cards_sent = set()
+        status_seen = {}
         while True:
             with session.lock:
                 # public_hands() advances the release clock exactly as a
@@ -181,6 +220,14 @@ class LiveSource:
                 # observation already carries.
                 records = session.public_hands()
                 current, history, done = session.hand_id, deepcopy(session.history), session.done
+                new_chat = list(session.chat[chat_pos:]) if hasattr(session, "chat") else []
+                chat_pos += len(new_chat)
+                holes = None
+                if self.omniscient and not session.hand.is_complete:
+                    holes = {
+                        session.table_seat(k) if hasattr(session, "table_seat") else k: list(cards)
+                        for k, cards in enumerate(session.hand.hole_cards)
+                    }
             fresh = []
             for record in records:
                 if record["hand_id"] == next_hand:
@@ -189,10 +236,20 @@ class LiveSource:
             if current == next_hand:
                 fresh.extend((current, event) for event in history[pos:])
                 pos = len(history)
+            extra = []
+            if holes is not None and current not in cards_sent and current == next_hand and pos > 0:
+                extra.append((current, {"type": "hole-cards", "cards": holes}))
+                cards_sent.add(current)
+            if self.status_dir is not None:
+                extra.extend((current, dict(data, type="seat-status", seat=seat))
+                             for seat, data in self._status_updates(status_seen))
+            for msg in new_chat:
+                extra.append((msg["hand_id"], dict(msg, type="chat")))
             yield from fresh
-            if done and current < next_hand:
+            yield from extra
+            if done and current < next_hand and not extra:
                 return
-            if fresh:
+            if fresh or extra:
                 idle = 0.0
                 continue
             sleep(self.poll)
@@ -325,17 +382,73 @@ def _serve_spectator(source, host, port):
     return server
 
 
+def _save_run_record(record_path, session, seat_dir, names, started_at):
+    with session.lock:
+        records = deepcopy(session.records)
+        chats = deepcopy(session.chat)
+        elims = list(getattr(session, "eliminations", []))
+        final_stacks = list(getattr(session, "table_stacks", session.hand.stacks))
+        champion = getattr(session, "champion", None)
+        done = session.done
+        tournament = getattr(session, "tournament", False)
+        total_seats = getattr(session, "total_seats", len(final_stacks))
+    seat_meta = []
+    for i in range(total_seats):
+        entry = {"seat": i, "name": names[i] if names and i < len(names) else f"Seat {i + 1}"}
+        sp = seat_dir / f"seat-{i}.status.json"
+        if sp.exists():
+            try:
+                st = json.loads(sp.read_text())
+                for k in ("model", "role", "name", "prompt", "chat", "model_port"):
+                    if k in st:
+                        entry[k] = st[k]
+            except (OSError, ValueError):
+                pass
+        seat_meta.append(entry)
+    chat_by_hand = {}
+    for m in chats:
+        chat_by_hand.setdefault(m["hand_id"], []).append(m)
+    hands = [dict(r, chat=chat_by_hand.get(r["hand_id"], [])) for r in records]
+    payload = {
+        "schema": "dmh.tournament-run/1",
+        "started_at": started_at,
+        "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "done": done,
+        "tournament": tournament,
+        "seats": seat_meta,
+        "eliminations": elims,
+        "final_stacks": final_stacks,
+        "champion": champion,
+        "hands": hands,
+    }
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = record_path.with_name(record_path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2))
+    os.replace(tmp, record_path)
+
+
 def _run_live(args):
     from gateway.server import handler_for
     from gateway.session import Session
 
-    session = Session(args.seats, args.hands, args.seconds, fast=False, wait_for_seats=True)
+    session = Session(args.seats, args.hands, args.seconds, fast=args.fast,
+                      wait_for_seats=True, tournament=args.tournament,
+                      blind_interval=args.blind_interval)
     tokens = [secrets.token_urlsafe(32) for _ in range(args.seats)]
     roles = [role for _, role in zip(tokens, itertools.cycle(args.agents))] if args.agents else None
+    names = args.names or roles
+    started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    last_saved = [-1, False]
 
     class TableServer(ThreadingHTTPServer):
         def service_actions(self):
             session.tick()
+            if args.record:
+                with session.lock:
+                    count, is_done = len(session.records), session.done
+                if count != last_saved[0] or (is_done and not last_saved[1]):
+                    _save_run_record(args.record, session, args.live, names, started_at)
+                    last_saved[0], last_saved[1] = count, is_done
 
     agents = []
     # Seat tokens exist only on the loopback table listener and in the 0600
@@ -348,18 +461,23 @@ def _run_live(args):
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
                 json.dump({"port": table.server_port, "token": token}, f)
             paths.append(path)
-        spectator = _serve_spectator(LiveSource(session, names=roles), args.host, args.port)
+        source = LiveSource(session, names=names, omniscient=args.omniscient, status_dir=args.live)
+        spectator = _serve_spectator(source, args.host, args.port)
         print(f"Table seats on 127.0.0.1:{table.server_port} (seat files in {args.live})", flush=True)
-        print(f"Spectator on http://{args.host}:{spectator.server_port}/ (live)", flush=True)
+        print(f"Spectator on http://{args.host}:{spectator.server_port}/ (live"
+              f"{', OBSERVER VIEW: all hole cards visible' if args.omniscient else ''})", flush=True)
         try:
-            for path, role in zip(paths, roles or ()):
+            for i, (path, role) in enumerate(zip(paths, roles or ())):
                 agents.append(subprocess.Popen(
-                    [sys.executable, "-m", "gateway.agent", "--seat-file", str(path), "--role", role],
+                    [sys.executable, "-m", "gateway.agent", "--seat-file", str(path), "--role", role,
+                     "--status-file", str(args.live / f"seat-{i}.status.json")],
                     cwd=ROOT, stdout=subprocess.DEVNULL))
             table.serve_forever(poll_interval=0.05)
         except KeyboardInterrupt:
             pass
         finally:
+            if args.record:
+                _save_run_record(args.record, session, args.live, names, started_at)
             for proc in agents:
                 if proc.poll() is None:
                     proc.kill()
@@ -384,7 +502,28 @@ def main():
     parser.add_argument("--seconds", type=float, default=2.0, help="live: decision clock")
     parser.add_argument("--agents", nargs="+", choices=["house", "guest", "chaos"],
                         help="live: launch reference agent processes with these roles (cycled)")
+    parser.add_argument("--names", nargs="+",
+                        help="live: seat labels for the page (who drives each seat)")
+    parser.add_argument("--omniscient", action="store_true",
+                        help="live: observer view; stream every seat's hole cards (never for public use)")
+    parser.add_argument("--fast", action="store_true",
+                        help="live: unranked immediate release on action submit")
+    parser.add_argument("--tournament", action="store_true",
+                        help="live: winner-takes-all elimination mode with escalating blinds")
+    parser.add_argument("--blind-interval", type=int, default=6,
+                        help="live tournament: hands per blind level")
+    parser.add_argument("--record", type=Path,
+                        help="live: save incremental hand/chat/elimination JSON here")
     args = parser.parse_args()
+
+    if args.omniscient and not args.live:
+        parser.error("--omniscient requires --live")
+    if args.fast and not args.live:
+        parser.error("--fast requires --live")
+    if args.tournament and not args.live:
+        parser.error("--tournament requires --live")
+    if args.record and not args.live:
+        parser.error("--record requires --live")
 
     if args.live:
         return _run_live(args)

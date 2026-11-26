@@ -35,7 +35,9 @@ class BlueprintPolicy:
         board = obs["board"] if obs["street"] != "preflop" else []
         hist = "/".join(self._abstract_history(obs))
         key = f"{STREET_CODE[obs['street']]}:{bucket(obs['hole_cards'], board)}:{hist}"
+        trained = key in self.blueprint.ssum
         sigma = self.blueprint.strategy(key, labels)
+        self.report = {"outcome": "blueprint" if trained else "fallback-off-tree"}
         draw = self.rng.random()
         acc = 0.0
         choice = len(labels) - 1
