@@ -1,6 +1,6 @@
 # Spec: Phase 4, House Solver
 
-Status: work package, not started. Entry condition (docs/BUILD-PLAN.md rule): Phase 3 exit criterion met.
+Status: calibration ladder and blueprint pipeline done 2026-11-26 (see docs/SOLVER.md and docs/fixtures/solver-calibration.json). Remaining: heads-up depth-limited re-solving and any longer training runs before Phase 6 strength measurement. Entry condition (docs/BUILD-PLAN.md rule): Phase 3 exit criterion met.
 Source of truth: docs/BUILD-PLAN.md Phase 4 and docs/DESIGN.md section 5. This spec restates them for a cold start; where they disagree with this file, they win.
 
 ## Goal

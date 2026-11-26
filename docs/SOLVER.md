@@ -27,12 +27,32 @@ on every test run by `tests/test_solver.py`.
 
 ## Hold'em blueprint (built, NOT strength-proven)
 
-The blueprint is external-sampling MCCFR over the Phase 1 engine on a coarse
-card abstraction (canonical preflop hands, equity-bucketed postflop boards)
-and a restricted bet menu aligned with the gateway's legal-action ranges.
-Its purpose in this phase is the pipeline: train, seat through the gateway,
-act inside the shared decision clock, and log every decision's
-(distribution, draw, action) for Phase 6.
+The blueprint is external-sampling MCCFR over the Phase 1 engine
+(`solver/blueprint.py`) on a coarse card abstraction
+(`solver/abstraction.py`): the 169 canonical preflop classes, equity buckets
+(win probability against one uniformly random holding, 8 equal bins, seeded
+rollouts so buckets are deterministic), and a restricted bet menu of fold,
+check/call, pot-sized bet/raise and all-in. Unseen infosets — including any
+opponent line off the trained tree — fall back to check/call.
+
+Train and seat it:
+
+```sh
+.venv/bin/python -m scripts.train_blueprint            # regenerates solver/data/blueprint-hu.json
+.venv/bin/python -m gateway.agent --seat-file SEAT.json --role blueprint \
+    --blueprint solver/data/blueprint-hu.json --distribution-log /tmp/dist.jsonl
+```
+
+The committed artifact is a 2,000-iteration heads-up run (seed 20261126,
+2,540 infosets, about two minutes of compute; evidence in
+[fixtures/blueprint-training.json](fixtures/blueprint-training.json)). Its
+spotlight strategies already lean the right way — 72o folds most often,
+AA and AKs lean aggressive — and are nowhere near converged.
+`tests/test_blueprint.py` seats it at a live table over loopback TCP, where
+it completes a three-hand session inside the shared 0.5 s decision clock
+with zero rejected actions, logging (infoset, distribution, CSPRNG draw,
+action) on every decision for Phase 6. Sampling uses `random.SystemRandom`;
+the seed is never derived from public state.
 
 **What is not claimed:** any equilibrium or exploitability bound for Hold'em,
 heads-up or 6-max. Full-game exploitability is infeasible in NLHE; the

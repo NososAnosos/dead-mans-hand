@@ -83,7 +83,7 @@ def play(client, policy):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--role", choices=["house", "guest", "chaos"], default="guest")
+    parser.add_argument("--role", choices=["house", "guest", "chaos", "blueprint"], default="guest")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--seat-file", type=Path)
     source.add_argument("--stdio", action="store_true", help="exchange HTTP on standard streams")
@@ -91,8 +91,17 @@ def main():
     parser.add_argument("--model-port", type=int, default=18440)
     parser.add_argument("--system-prompt", default="Play no-limit Texas Hold'em.")
     parser.add_argument("--strategy-file", type=Path)
+    parser.add_argument("--blueprint", type=Path, help="play a trained solver blueprint")
+    parser.add_argument("--distribution-log", type=Path, help="append (distribution, draw, action) JSONL here")
     args = parser.parse_args()
-    if args.model:
+    if args.role == "blueprint" and not args.blueprint:
+        parser.error("--role blueprint requires --blueprint PATH")
+    if args.blueprint:
+        from solver.agent import BlueprintPolicy
+        from solver.blueprint import Blueprint
+
+        policy = BlueprintPolicy(Blueprint.load(args.blueprint), args.distribution_log)
+    elif args.model:
         from gateway.hosted import model_choice
         instructions = args.system_prompt
         if args.strategy_file:
