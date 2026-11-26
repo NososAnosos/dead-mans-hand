@@ -1,0 +1,31 @@
+{
+  "schema": "dmh.solver-calibration/1",
+  "generated_at": "2026-11-26T17:39:15Z",
+  "kuhn": {
+    "algorithm": "tabular CFR+, linear averaging",
+    "iterations": 50000,
+    "infosets": 12,
+    "game_value": -0.055612343383323326,
+    "exact_game_value": -0.05555555555555555,
+    "exploitability": 0.0006832814021897338,
+    "epsilon": 0.001
+  },
+  "leduc": {
+    "algorithm": "tabular CFR+, linear averaging",
+    "iterations": 2000,
+    "infosets": 936,
+    "game_value": -0.08599639113009244,
+    "literature_game_value": -0.0856,
+    "exploitability": 0.03489512552231911,
+    "regression_gate": 0.04
+  },
+  "cross_check": {
+    "kuhn_nashconv_ours": 0.9166666666666665,
+    "kuhn_nashconv_openspiel": 0.9166666666666666,
+    "kuhn_nashconv_delta": 1.1102230246251565e-16,
+    "leduc_nashconv_ours": 4.747222222222222,
+    "leduc_nashconv_openspiel": 4.747222222222222,
+    "leduc_nashconv_delta": 0.0
+  },
+  "result": "PASS"
+}
