@@ -32,6 +32,13 @@ def test_equity_buckets_order_obvious_hands():
     assert bucket(["As", "Ah"], []) == "AA"
 
 
+def test_equity_buckets_are_stable_across_processes():
+    code = "from solver.abstraction import bucket; print(bucket(['As','Ah'], ['Qd','9c','4s']))"
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == bucket(["As", "Ah"], ["Qd", "9c", "4s"])
+
+
 def test_mccfr_smoke_deterministic_and_normalized(tmp_path):
     a, b = Blueprint(), Blueprint()
     a.train(60, seed=7)

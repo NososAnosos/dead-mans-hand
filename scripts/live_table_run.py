@@ -28,7 +28,7 @@ from scripts.live_rehearsal import envelope_manager
 
 
 def run_live_table(chain, manager, chips, escrow, house, *, seat_gas_wei: int, seconds: float,
-                   evidence_dir: Path | None, log=print) -> dict:
+                   evidence_dir: Path | None, seats_count: int = 2, log=print) -> dict:
     from gateway.demo import run_agents
     from gateway.server import authenticated_handler
     from escrow.live import fresh_seats
@@ -40,7 +40,7 @@ def run_live_table(chain, manager, chips, escrow, house, *, seat_gas_wei: int, s
     buy_in = chips.functions.ALLOTMENT().call()
     log(f"== Dead Man's Hand · live funded table · chain {chain.expected_chain_id} · run {run_id} ==")
 
-    seats = fresh_seats(chain, 2)
+    seats = fresh_seats(chain, seats_count)
     tokens = [secrets.token_urlsafe(32) for _ in seats]
     grants = []
     for i, (name, address) in enumerate(seats):
@@ -113,6 +113,7 @@ def main(argv=None) -> None:
     parser.add_argument("--seat-gas-eth", type=Decimal, default=Decimal("0.001"),
                         help="test-ETH gas per seat (default 0.001, max 0.01)")
     parser.add_argument("--seconds", type=float, default=2.0, help="per-decision clock (default 2)")
+    parser.add_argument("--seats", type=int, default=2, choices=range(2, 7), help="funded seats (default 2)")
     parser.add_argument("--evidence-dir", type=Path, default=EVIDENCE_DIR)
     args = parser.parse_args(argv)
 
@@ -123,7 +124,8 @@ def main(argv=None) -> None:
             chips, escrow, _ = load_deployment(chain, args.deployment)
             report = run_live_table(chain, manager, chips, escrow, house,
                                     seat_gas_wei=Web3.to_wei(args.seat_gas_eth, "ether"),
-                                    seconds=args.seconds, evidence_dir=args.evidence_dir)
+                                    seconds=args.seconds, evidence_dir=args.evidence_dir,
+                                    seats_count=args.seats)
         except (WrongChain, TxFailed, OSError, KeyError, ValueError, RuntimeError) as exc:
             fail(f"{type(exc).__name__}: {exc}")
     raise SystemExit(0 if report["result"] == "PASS" else 1)

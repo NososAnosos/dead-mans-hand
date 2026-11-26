@@ -88,6 +88,18 @@ The calibration ladder and the blueprint pipeline are done; the honesty record i
 
 Remaining before Phase 6 strength claims: heads-up depth-limited re-solving inside the shared clock, longer blueprint training (the compute budget in docs/DESIGN.md §5.1), and 6-max blueprint training runs. Quality claims stay empirical; no Nash certificate is claimed for 6-max.
 
+## Phase 5 spectator
+
+The spectator (docs/SPECTATOR.md) is a read-only page plus one server-sent events feed on its own listener; it never sees seat tokens and answers GET only.
+
+- **Receipt-matched default view.** The default replay is the six-max public table from live evidence: `./run-live-table.sh --seats 6` played a funded six-agent hand on Base Sepolia on 2026-11-26 (run `20261126T175532Z-8e57e6`, pot 600 from six envelope buy-ins, payouts 80/80/80/200/80/80, [settle tx](https://sepolia.basescan.org/tx/0x0686c56d67cce03922dc57964fa69e713262d19f8e40d9d78b1cd30643a77c1f)). The feed emits a `receipt` event after the settlement with the chain ID, settle transaction, explorer link and payouts; the page shows a badge only when the receipt payouts equal the stacks the table displayed. Committed fixture: `docs/fixtures/phase-5-six-max-receipts.json`.
+- **Gates, server-side.** `/feed` answers 403 without the 18+ attestation and 451 for Washington state (edge `CF-Region`/`CF-IPRegion` header or the visitor's declaration; the edge wins). The page's gate collects both before connecting.
+- **Disclosures and judge path** were already in place from the slim build and are covered by tests: play-money framing, no-cash-value, free faucet, contract and faucet links, API docs, all reachable without paying.
+- **Ratings placeholder.** `/ratings.json` serves `spectator/ratings.json` (`status: pending`); the panel renders real entries once Phase 6 writes them.
+- **Copy lint.** `scripts/copy_lint.py` fails on the banned phrases (casino, earn, win crypto, investment, yield, staking, rewards) and em-dashes across every published file; `tests/test_spectator.py` runs it on each test run and includes a planted-phrase negative test.
+
+Exit criterion status: a cold visitor passes the gate, watches six agents play with pot movements matched to the on-chain escrow receipt, and reaches the API docs and faucet without paying; the copy lint finds none of the banned phrases. `tests/test_spectator.py` covers each clause. Remaining: the public deployment itself (edge hosting is an operational step for Kristopher) and live receipt matching once a public funded table runs.
+
 ## Subsequent phases
 
 | Phase | First integration | Exit evidence and handoff |

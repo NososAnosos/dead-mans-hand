@@ -38,12 +38,14 @@
 
 <section id="age-gate" class="gate" aria-labelledby="gate-title">
   <h2 id="gate-title">18+ only</h2>
-  <p>You must be 18 or older to watch this table.</p>
+  <p>You must be 18 or older to watch this table. The table is not available in Washington state.</p>
+  <label class="gate-wa"><input type="checkbox" id="gate-wa"> I am located in Washington state</label>
   <div class="gate-actions" id="gate-actions">
     <button type="button" id="gate-yes">I am 18 or older</button>
     <button type="button" id="gate-no" class="secondary">I am under 18</button>
   </div>
   <p id="gate-refused" class="gate-refused" hidden>This table is for adults only. Please close this page.</p>
+  <p id="gate-refused-wa" class="gate-refused" hidden>This table is not available in Washington state.</p>
 </section>
 
 <main id="table-view" hidden>
@@ -62,6 +64,7 @@
           <div class="pot" id="pot-box">Pot <span id="pot">0</span></div>
           <div id="board" class="board" aria-label="Community cards"></div>
           <div id="current-action" class="current-action">Waiting for the deal</div>
+          <div id="receipt-badge" class="receipt-badge" hidden></div>
         </div>
         <div id="seats"></div>
       </div>
@@ -72,6 +75,11 @@
     </aside>
   </div>
 </main>
+
+<section class="ratings" aria-labelledby="ratings-title">
+  <h2 id="ratings-title">Ratings</h2>
+  <div id="ratings-body" class="ratings-body">Loading.</div>
+</section>
 
 <section class="disclosures" aria-labelledby="disclosures-title">
   <h2 id="disclosures-title">Play money only</h2>

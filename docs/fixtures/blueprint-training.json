@@ -1,6 +1,6 @@
 {
   "schema": "dmh.blueprint-training/1",
-  "generated_at": "2026-11-26T17:46:40Z",
+  "generated_at": "2026-11-26T18:02:02Z",
   "algorithm": "external-sampling MCCFR, regret matching, check/call off-tree fallback",
   "abstraction": "169 canonical preflop classes; 8 equity buckets vs one random holding; bet menu fold / check-call / pot-sized / all-in",
   "players": 2,
@@ -14,48 +14,48 @@
   ],
   "iterations": 2000,
   "seed": 20261126,
-  "infosets_visited": 2538,
-  "wall_seconds": 107.7,
+  "infosets_visited": 2528,
+  "wall_seconds": 114.7,
   "spotlight_strategies": {
     "P:AA:": {
-      "a": 0.6504,
-      "c": 0.0517,
-      "f": 0.1173,
-      "p": 0.1806
+      "a": 0.7632,
+      "c": 0.0625,
+      "f": 0.0835,
+      "p": 0.0907
     },
     "P:72o:": {
-      "a": 0.3733,
-      "c": 0.0616,
-      "f": 0.4544,
-      "p": 0.1107
+      "a": 0.2317,
+      "c": 0.3739,
+      "f": 0.1776,
+      "p": 0.2167
     },
     "P:AKs:": {
-      "a": 0.4733,
-      "c": 0.3497,
-      "f": 0.1169,
-      "p": 0.06
+      "a": 0.4703,
+      "c": 0.1397,
+      "f": 0.1453,
+      "p": 0.2447
     },
     "F:eq7:c": {
-      "a": 0.3282,
-      "c": 0.5601,
-      "p": 0.1116
+      "a": 0.5161,
+      "c": 0.2907,
+      "p": 0.1931
     },
     "F:eq0:c": {
-      "a": 0.1321,
-      "c": 0.5562,
-      "p": 0.3117
+      "a": 0.1111,
+      "c": 0.7778,
+      "p": 0.1111
     },
     "F:eq7:p": {
-      "a": 0.2124,
-      "c": 0.4679,
-      "f": 0.0182,
-      "p": 0.3016
+      "a": 0.6051,
+      "c": 0.2273,
+      "f": 0.0621,
+      "p": 0.1055
     },
     "F:eq0:p": {
-      "a": 0.25,
-      "c": 0.25,
-      "f": 0.25,
-      "p": 0.25
+      "a": 0.75,
+      "c": 0.0833,
+      "f": 0.0833,
+      "p": 0.0833
     }
   },
   "artifact": "solver/data/blueprint-hu.json",

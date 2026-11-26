@@ -188,7 +188,7 @@ def test_sse_replay_over_http_is_the_fixture_then_end(fixture):
     transcript = json.loads(fixture.read_text())
     source = spectator.ReplaySource(fixture, interval=0, settle_pause=0)
     with serving(source) as port:
-        status, headers, raw = fetch(port, "/feed")
+        status, headers, raw = fetch(port, "/feed?attest=18")
     assert status == 200
     assert headers["content-type"].startswith("text/event-stream")
     messages = parse_sse(raw)
@@ -211,8 +211,8 @@ def test_sse_replay_over_http_is_the_fixture_then_end(fixture):
 def test_sse_resumes_after_last_event_id():
     source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
     with serving(source) as port:
-        _, _, full = fetch(port, "/feed")
-        _, _, resumed = fetch(port, "/feed", headers={"Last-Event-ID": "10"})
+        _, _, full = fetch(port, "/feed?attest=18")
+        _, _, resumed = fetch(port, "/feed?attest=18", headers={"Last-Event-ID": "10"})
     full_events = [m for m in parse_sse(full) if m["event"] == "hand-event"]
     resumed_events = [m for m in parse_sse(resumed) if m["event"] == "hand-event"]
     assert resumed_events == full_events[10:]
@@ -223,7 +223,7 @@ def test_sse_live_session_over_http_streams_backlog_then_end():
     room.submit(0, dict(schema="holdem.act/1", hand_id=1, turn=0, action="fold"))
     assert room.done
     with serving(spectator.LiveSource(room, poll=0.01)) as port:
-        status, _, raw = fetch(port, "/feed")
+        status, _, raw = fetch(port, "/feed?attest=18")
     assert status == 200
     messages = parse_sse(raw)
     assert messages[0]["event"] == "meta" and messages[0]["data"]["mode"] == "live"
@@ -288,7 +288,7 @@ def test_page_assets_are_served_with_gate_and_disclosures():
     open_table = re.search(r"function openTable\(\) \{(.*?)\n  \}", script, re.S).group(1)
     assert "connect();" in open_table
     assert len(re.findall(r"\bopenTable\(\);", script)) == 2  # gate yes, or consent this session
-    assert 'new EventSource("feed")' in script
+    assert 'new EventSource("feed?attest=18")' in script
 
     # The three play-money disclosures.
     disclosures = dict(re.findall(r'<li data-disclosure="([a-z-]+)">(.*?)</li>', html, re.S))
@@ -322,19 +322,73 @@ def test_page_is_dependency_free():
     for tag in re.findall(r"<[^>]+(?:src|href)=\"https?://[^>]*>", html):
         assert tag.startswith("<a "), tag
     assert "url(" not in css and "@import" not in css and "@font-face" not in css
-    assert "http" not in js and "fetch(" not in js and "XMLHttpRequest" not in js
+    assert "http" not in js and "XMLHttpRequest" not in js
+    for target in re.findall(r'fetch\("([^"]+)"', js):
+        assert not target.startswith(("http", "//")), target  # same-origin only
     # No write path from the page.
     assert "POST" not in js and "Authorization" not in js and "token" not in js.lower()
 
 
-BANNED = [r"casino", r"\bearn", r"win crypto", r"\binvest", r"\byield", r"\bstak(e|ed|es|ing)\b",
-          r"\breward"]
+from scripts.copy_lint import PUBLISHED, lint  # noqa: E402
 
 
-@pytest.mark.parametrize("path", [PAGE / "index.html", PAGE / "table.css", PAGE / "table.js",
-                                  ROOT / "docs" / "SPECTATOR.md"], ids=lambda p: p.name)
-def test_page_copy_avoids_banned_phrases(path):
-    text = path.read_text(encoding="utf-8").lower()
-    for pattern in BANNED:
-        assert not re.search(pattern, text), (path.name, pattern)
-    assert "—" not in text  # published prose is em-dash-free
+@pytest.mark.parametrize("name", PUBLISHED, ids=lambda n: Path(n).name)
+def test_page_copy_avoids_banned_phrases(name):
+    assert lint([ROOT / name]) == []
+
+
+def test_copy_lint_catches_a_planted_banned_phrase(tmp_path):
+    dirty = tmp_path / "dirty.html"
+    dirty.write_text("<p>Win crypto at the casino and earn rewards</p>")
+    found = {pattern for _, pattern in lint([dirty])}
+    assert {r"casino", r"\bearn", r"win crypto", r"\breward"} <= found
+
+
+SIX_MAX_FIXTURE = ROOT / "docs" / "fixtures" / "phase-5-six-max-receipts.json"
+
+
+def test_feed_requires_the_age_attestation_and_refuses_washington():
+    source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
+    with serving(source) as port:
+        status, _, body = fetch(port, "/feed")
+        assert status == 403
+        assert "attestation" in json.loads(body)["error"]
+        for path, headers in (("/feed?attest=18&region=WA", {}),
+                              ("/feed?attest=18", {"CF-Region": "WA"}),
+                              ("/feed?attest=18", {"CF-IPRegion": "washington"})):
+            status, _, body = fetch(port, path, headers=headers)
+            assert status == 451, (path, headers)
+            assert "Washington" in json.loads(body)["error"]
+        status, _, _ = fetch(port, "/feed?attest=18&region=NE")
+        assert status == 200
+
+
+def test_six_max_evidence_replay_matches_pot_movements_to_the_receipt():
+    evidence = json.loads(SIX_MAX_FIXTURE.read_text())
+    source = spectator.ReplaySource(SIX_MAX_FIXTURE, interval=0, settle_pause=0)
+    assert source.meta()["seats"] == 6
+    assert source.meta()["receipts"] is True
+    assert source.meta()["network"]["name"] == "base-sepolia"
+    with serving(source) as port:
+        status, _, raw = fetch(port, "/feed?attest=18")
+    assert status == 200
+    events = [m["data"] for m in parse_sse(raw) if m["event"] == "hand-event"]
+    settled, = [m for m in events if m["event"]["type"] == "settled"]
+    receipts, = [m for m in events if m["event"]["type"] == "receipt"]
+    assert receipts["hand_id"] == settled["hand_id"]
+    assert receipts["event"]["payouts"] == settled["event"]["stacks"]
+    assert receipts["event"]["settle_tx"] == evidence["receipt"]["settle_tx"]
+    assert receipts["event"]["settle_url"].startswith("https://sepolia.basescan.org/tx/")
+    # The receipt event follows its hand's settlement in the stream.
+    assert events.index(receipts) == events.index(settled) + 1
+
+
+def test_ratings_placeholder_is_served():
+    source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
+    with serving(source) as port:
+        status, headers, raw = fetch(port, "/ratings.json")
+    assert status == 200
+    assert headers["content-type"] == "application/json"
+    data = json.loads(raw)
+    assert data["schema"] == "dmh.ratings/1"
+    assert data["status"] == "pending" and data["entries"] == []

@@ -1,6 +1,6 @@
 # Spec: Phase 5, Spectator Web
 
-Status: work package, not started. Entry condition (docs/BUILD-PLAN.md rule): Phase 4 exit criterion met.
+Status: built 2026-11-26 (slim build plus receipt matching, gates, ratings placeholder and copy lint). Exit evidence in docs/PHASE-HANDOFFS.md. Remaining: public deployment at the edge (operational) and real Phase 6 ratings. Entry condition (docs/BUILD-PLAN.md rule): Phase 4 exit criterion met.
 Source of truth: docs/BUILD-PLAN.md Phase 5 and docs/DESIGN.md sections 2.1 (showdown policy) and 7 (arena structure). This spec restates them for a cold start; where they disagree with this file, they win.
 
 ## Goal

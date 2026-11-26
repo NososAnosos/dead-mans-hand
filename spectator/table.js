@@ -82,6 +82,7 @@
   function apply(handId, ev) {
     if (ev.type === "deal") {
       state = freshHand(handId, ev);
+      $("receipt-badge").hidden = true;
       log("Hand " + handId + ": " + state.seats + " seats, button " + seatLabel(ev.button), "hand-start");
       setAction(null, "Cards are in the air");
       return;
@@ -137,7 +138,34 @@
           log(seatLabel(Number(seat)) + " shows " + ev.hole_cards[seat].map(cardText).join(" "));
         });
         break;
+      case "receipt":
+        showReceipt(ev);
+        break;
     }
+  }
+
+  // The on-chain settlement receipt, matched to this hand by the feed. The
+  // payouts in the receipt must equal the settled stacks the table displayed.
+  function showReceipt(ev) {
+    if (!state || !state.settled) return;
+    var displayed = state.stacks;
+    var matches = ev.payouts.length === displayed.length &&
+      ev.payouts.every(function (p, i) { return p === displayed[i]; });
+    var badge = $("receipt-badge");
+    badge.hidden = false;
+    badge.textContent = "";
+    badge.className = "receipt-badge " + (matches ? "match" : "mismatch");
+    badge.appendChild(el("span", "", matches
+      ? "Chip movements match the escrow receipt"
+      : "Receipt does not match the displayed stacks"));
+    if (ev.settle_url) {
+      var link = el("a", "", "settle tx " + ev.settle_tx.slice(0, 10) + "…");
+      link.href = ev.settle_url;
+      link.rel = "noopener noreferrer";
+      badge.appendChild(link);
+    }
+    log(matches ? "Escrow receipt matches the table (chain " + ev.chain_id + ")"
+                : "Escrow receipt MISMATCH", matches ? "receipt" : "receipt-bad");
   }
 
   function cap(word) { return word.charAt(0).toUpperCase() + word.slice(1); }
@@ -255,7 +283,7 @@
     $("board").textContent = "";
     $("current-action").textContent = "Waiting for the deal";
     setStatus("Connecting");
-    source = new EventSource("feed");
+    source = new EventSource("feed?attest=18");
     source.addEventListener("meta", function (e) {
       var meta = JSON.parse(e.data);
       names = meta.names || null;
@@ -301,6 +329,11 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     $("gate-yes").addEventListener("click", function () {
+      if ($("gate-wa").checked) {
+        $("gate-actions").hidden = true;
+        $("gate-refused-wa").hidden = false;
+        return;
+      }
       try { window.sessionStorage.setItem(GATE_KEY, "yes"); } catch (err) { /* private mode */ }
       openTable();
     });
@@ -309,6 +342,27 @@
       $("gate-refused").hidden = false;
     });
     $("restart").addEventListener("click", connect);
+    loadRatings();
     if (storedConsent()) openTable();
   });
+
+  // ---- ratings placeholder: wired to Phase 6 outputs when they exist ----
+
+  function loadRatings() {
+    var body = $("ratings-body");
+    fetch("ratings.json").then(function (r) { return r.json(); }).then(function (data) {
+      body.textContent = "";
+      if (data.status === "pending" || !data.entries || !data.entries.length) {
+        body.appendChild(el("p", "", data.note || "Ratings publish after the Phase 6 evaluation."));
+        return;
+      }
+      var list = el("ol", "ratings-list");
+      data.entries.forEach(function (entry) {
+        list.appendChild(el("li", "", entry.name + " · " + entry.rating));
+      });
+      body.appendChild(list);
+    }).catch(function () {
+      body.textContent = "Ratings publish after the Phase 6 evaluation.";
+    });
+  }
 })();

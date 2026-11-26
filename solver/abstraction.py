@@ -10,6 +10,7 @@ The bet menu is the restricted tree the blueprint may express: fold,
 check/call, a pot-sized bet or raise clamped to the legal range, and all-in.
 """
 
+import hashlib
 import random
 from functools import lru_cache
 
@@ -32,7 +33,10 @@ def preflop_key(hole) -> str:
 def _equity(hole: tuple, board: tuple) -> float:
     known = set(hole) | set(board)
     deck = [f"{r}{s}" for s in "shdc" for r in "23456789TJQKA" if f"{r}{s}" not in known]
-    rng = random.Random(hash((hole, board)) & 0xFFFFFFFF)
+    # Stable across processes: Python's hash() is salted per process.
+    seed = int.from_bytes(hashlib.sha256(
+        ("|".join(hole) + "/" + "|".join(board)).encode()).digest()[:8], "big")
+    rng = random.Random(seed)
     wins = ties = 0
     for _ in range(ROLLOUTS):
         sample = rng.sample(deck, 2 + 5 - len(board))

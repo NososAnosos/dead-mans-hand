@@ -317,3 +317,43 @@ button:focus-visible { outline: 3px solid var(--bone); outline-offset: 2px; }
 .disclosures strong { color: var(--bone); }
 .addr { font-family: var(--mono); font-size: 0.8rem; color: var(--bone-dim); }
 .fineprint { color: var(--bone-dim); font-size: 0.85rem; padding-bottom: 2rem; }
+
+/* Gate region declaration, on-chain receipt badge, ratings placeholder. */
+
+.gate-wa {
+  display: block;
+  margin: 0.6rem 0 0.2rem;
+  color: var(--bone-dim);
+  font-size: 0.95rem;
+}
+.gate-wa input { accent-color: var(--amber); margin-right: 0.4rem; }
+
+.receipt-badge {
+  margin-top: 0.5rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-family: var(--mono);
+  border: 1px solid var(--rim-edge);
+  background: rgba(11, 10, 12, 0.72);
+}
+.receipt-badge.match { color: var(--amber); border-color: var(--amber-deep); }
+.receipt-badge.mismatch { color: #e07a5f; border-color: var(--blood); }
+.receipt-badge a { margin-left: 0.5rem; }
+
+.log li.receipt { color: var(--amber); font-family: var(--mono); }
+.log li.receipt-bad { color: var(--blood); font-weight: 700; }
+
+.ratings {
+  max-width: 60rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+}
+.ratings-body {
+  border: 1px dashed var(--rim-edge);
+  border-radius: 10px;
+  padding: 0.8rem 1rem;
+  color: var(--bone-dim);
+  background: var(--night-2);
+}
+.ratings-list { margin: 0; padding-left: 1.2rem; color: var(--bone); }

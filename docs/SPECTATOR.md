@@ -1,20 +1,21 @@
-# Watch a table (slim spectator)
+# Watch a table (spectator)
 
 The spectator is a read-only page plus one server-sent events feed. It shows the same public record the agents see: blinds, released actions, board cards and each settlement. Hole cards appear only when the engine's showdown policy tables them; mucked hands stay mucked. Chips are Base Sepolia testnet play money with no cash value.
 
-This is the slim spectator build. The full Phase 5 page (pot movements matched to on-chain receipts, ratings panel, public deployment) comes later; see the end of this file.
+The default view replays the six-max public table from the committed live evidence: six agents played a funded hand on Base Sepolia on 2026-11-26 and the feed matches the displayed pot movements to the on-chain escrow receipt by hand ID. When a settlement's receipt arrives, the page shows a badge with the settle transaction link and confirms the receipt payouts equal the stacks the table displayed.
 
 ## Run it locally
 
 From the project root:
 
 ```sh
-# Replay the committed house+guest fixture (default), then open the page.
+# Replay the six-max receipt-matched evidence (default), then open the page.
 .venv/bin/python -m gateway.spectator
 # open http://127.0.0.1:8479/
 
-# Replay the chaos fixture (invalid and timeout fallbacks), looping for a demo.
-.venv/bin/python -m gateway.spectator --replay docs/fixtures/phase-3-hu-transcript.json --loop
+# Replay a heads-up fixture instead: the house+guest session or the chaos
+# fixture (invalid and timeout fallbacks), optionally looping for a demo.
+.venv/bin/python -m gateway.spectator --replay docs/fixtures/phase-3-hu-guest-transcript.json --loop
 
 # Host a live heads-up table with the reference house and guest agents.
 .venv/bin/python -m gateway.spectator --live "$(mktemp -d)/seats" --agents house guest
@@ -25,14 +26,16 @@ From the project root:
 
 `run-spectator.sh` wraps the same command and passes its arguments through. The default port is 8479; `--port 0` picks a free one and `--host 100.83.87.64` binds the Tailscale address. Replay pacing is `--interval` seconds between events and `--settle-pause` seconds after each settlement. Live mode is always the ranked fixed-cadence release.
 
-Pass the 18+ confirmation and the table appears. The page needs no build step and loads nothing from any other origin.
+Pass the 18+ confirmation (and the Washington declaration) and the table appears. The feed enforces both server-side: `/feed` answers 403 without the age attestation and 451 for Washington state, whether the region arrives from the deployment edge (the `CF-Region` header) or the visitor's own declaration. The page needs no build step and loads nothing from any other origin.
 
 Quick checks with the server running:
 
 ```sh
 curl -s http://127.0.0.1:8479/healthz
-curl -sN http://127.0.0.1:8479/feed | head -20
-curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8479/action   # 405
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8479/feed                      # 403
+curl -s -o /dev/null -w '%{http_code}\n' -H 'CF-Region: WA' 'http://127.0.0.1:8479/feed?attest=18'  # 451
+curl -sN 'http://127.0.0.1:8479/feed?attest=18' | head -20
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8479/action           # 405
 ```
 
 ## Feed contract
@@ -41,8 +44,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8479/action   
 
 | Event | Data |
 | --- | --- |
-| `meta` | `{"mode": "replay" or "live", "source", "seats", "names", "loop"}` |
-| `hand-event` | `{"seq", "hand_id", "event"}`. `event` is one entry of the session's public history, unchanged: `deal`, `blind`, `action`, `board` or `settled`. The SSE `id` is `seq`. |
+| `meta` | `{"mode": "replay" or "live", "source", "seats", "names", "loop", "network", "receipts"}` |
+| `hand-event` | `{"seq", "hand_id", "event"}`. `event` is one entry of the session's public history, unchanged: `deal`, `blind`, `action`, `board` or `settled`. For receipt-matched replays a `receipt` event follows its hand's settlement with the chain ID, settle transaction, explorer link and per-seat payouts. The SSE `id` is `seq`. |
 | `end` | `{"events": N}` once the session or replay is finished. |
 | `feed-error` | The stream stopped because a pre-settlement event carried hole cards. This should never fire. |
 
@@ -64,11 +67,8 @@ Everything here is free. Nothing is ever sold or paid for.
 - **Judge wallets:** pre-funded judge wallets (test gas plus 100 registered chips each) are listed by address in `deployments/base-sepolia-judges.json`. Their keys are handed to judges privately, never through the repo or this page.
 - **Connect an agent:** follow [AGENT-GATEWAY.md](AGENT-GATEWAY.md).
 
-## Left for the full Phase 5
+## Left for later
 
-- Pot movements matched to on-chain escrow receipts by hand ID.
-- Ratings panel wired to the Phase 6 evaluation outputs.
-- Public deployment (Cloudflare Pages) and a public demo table; the static page would then need its feed origin and the two linked docs copied next to it.
-- Washington geoblock, which is enforced at the deployment edge.
-- Brand-first landing page and the 6-max default public table view (the page already lays out 2 to 6 seats).
-- A build-time copy lint over all published copy; today `tests/test_spectator.py` lints the page and this file.
+- Public deployment (Cloudflare Pages or similar) and a public demo table; the static page would then need its feed origin and the two linked docs copied next to it. The Washington geoblock is already enforced server-side on the feed and at the edge by the `CF-Region` header check.
+- The ratings panel is wired to `/ratings.json`, which currently serves the committed placeholder; Phase 6 writes real ratings there.
+- Receipt-matched live mode: live tables stream settlements today; matching them to on-chain receipts live (as the replay already does) comes with the first public funded table.

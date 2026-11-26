@@ -38,12 +38,12 @@ import time
 from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from gateway.transcript import check
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_FIXTURE = ROOT / "docs" / "fixtures" / "phase-3-hu-guest-transcript.json"
+DEFAULT_FIXTURE = ROOT / "docs" / "fixtures" / "phase-5-six-max-receipts.json"
 DEFAULT_PORT = 8479
 
 # Exact paths only. Nothing outside this table is ever read from disk.
@@ -52,6 +52,7 @@ STATIC = {
     "/index.html": ("spectator/index.html", "text/html; charset=utf-8"),
     "/table.css": ("spectator/table.css", "text/css; charset=utf-8"),
     "/table.js": ("spectator/table.js", "text/javascript; charset=utf-8"),
+    "/ratings.json": ("spectator/ratings.json", "application/json"),
     "/docs/AGENT-GATEWAY.md": ("docs/AGENT-GATEWAY.md", "text/plain; charset=utf-8"),
     "/docs/SPECTATOR.md": ("docs/SPECTATOR.md", "text/plain; charset=utf-8"),
 }
@@ -80,7 +81,13 @@ def guard(items):
 
 
 class ReplaySource:
-    """Streams a committed transcript's public hand histories."""
+    """Streams a committed transcript's or live-table evidence's public histories.
+
+    Accepts a transcript fixture ({"hands": [...]}) or a dmh.live-table/1
+    evidence file. For evidence files the on-chain settlement receipt is
+    emitted as a `receipt` event right after its hand's `settled` event, so
+    the page can match displayed pot movements to the escrow receipt.
+    """
 
     mode = "replay"
 
@@ -89,7 +96,23 @@ class ReplaySource:
             path = Path(transcript)
             label = label or path.name
             transcript = json.loads(path.read_text())
-        hands = transcript["hands"]
+        self.receipts = {}
+        self.network = None
+        if transcript.get("schema") == "dmh.live-table/1":
+            receipt = transcript["receipt"]
+            hands = [{"hand_id": 1, "history": transcript["hands"]}]
+            self.receipts[1] = {
+                "type": "receipt", "chain_id": receipt["chain_id"],
+                "settle_tx": receipt["settle_tx"], "settle_url": receipt.get("settle_url"),
+                "payouts": [s["payout"] for s in receipt["seats"]],
+                "table_id": transcript.get("table_id"),
+            }
+            self.session = {"seats": len(receipt["seats"]),
+                            "roles": [s["agent"] for s in transcript.get("seats", [])]}
+            self.network = {"name": "base-sepolia", "explorer": transcript.get("explorer")}
+        else:
+            hands = transcript["hands"]
+            self.session = transcript.get("session") or {}
         # The same evidence check the generator and tests use: no hole cards in
         # any event before that hand's settlement. No action-source requirement.
         check(hands, required_sources=())
@@ -98,7 +121,6 @@ class ReplaySource:
             if not history or history[0]["type"] != "deal" or history[-1]["type"] != "settled":
                 raise RuntimeError(f"hand {record['hand_id']} is not a complete deal-to-settlement history")
         self.hands = hands
-        self.session = transcript.get("session") or {}
         self.interval = interval
         self.settle_pause = settle_pause
         self.loop = loop
@@ -107,7 +129,8 @@ class ReplaySource:
     def meta(self):
         seats = self.session.get("seats") or len(self.hands[0]["history"][0]["stacks"])
         return {"mode": self.mode, "source": self.label, "seats": seats,
-                "names": self.session.get("roles"), "loop": self.loop}
+                "names": self.session.get("roles"), "loop": self.loop,
+                "network": self.network, "receipts": bool(self.receipts)}
 
     def pause_after(self, event):
         return self.settle_pause if event["type"] == "settled" else self.interval
@@ -118,6 +141,9 @@ class ReplaySource:
                 for record in self.hands:
                     for event in record["history"]:
                         yield record["hand_id"], event
+                    receipt = self.receipts.get(record["hand_id"])
+                    if receipt is not None:
+                        yield record["hand_id"], receipt
         return guard(items())
 
 
@@ -206,7 +232,7 @@ def spectator_handler(source, root=ROOT, sleep=time.sleep):
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == "/feed":
-                return self.stream()
+                return self.gated_stream()
             if path == "/healthz":
                 return self.reply(200, {"ok": True, "mode": source.mode})
             if path not in STATIC:
@@ -222,6 +248,19 @@ def spectator_handler(source, root=ROOT, sleep=time.sleep):
                 self.send_header("Content-Security-Policy", PAGE_POLICY)
             self.end_headers()
             self.wfile.write(raw)
+
+        def gated_stream(self):
+            """The feed opens only past the 18+ attestation, and never for
+            Washington state. The edge header (Cloudflare) wins over the
+            visitor's own declaration; both are checked."""
+            query = parse_qs(urlsplit(self.path).query)
+            region = (self.headers.get("CF-Region") or self.headers.get("CF-IPRegion")
+                      or query.get("region", [""])[0]).strip().upper()
+            if region in ("WA", "WASHINGTON"):
+                return self.reply(451, {"error": "not available in Washington state"})
+            if query.get("attest", [""])[0] != "18":
+                return self.reply(403, {"error": "age attestation required"})
+            return self.stream()
 
         def refuse(self):
             # Read-only: there is no write route on this listener. A small body

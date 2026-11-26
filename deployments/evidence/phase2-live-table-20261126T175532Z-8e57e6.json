@@ -1,0 +1,812 @@
+{
+  "schema": "dmh.live-table/1",
+  "run_id": "20261126T175532Z-8e57e6",
+  "mode": "live-table",
+  "chain_id": 84532,
+  "explorer": "https://sepolia.basescan.org",
+  "finished_at": "2026-11-26T17:57:09Z",
+  "contracts": {
+    "DeadMansHandChips": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+    "TableEscrow": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb"
+  },
+  "table_id": "0x2e2267844c3a558169858878d128f54e3b7550e490b03fecd580a96f733697c0",
+  "hand_id": "0x748fed76519a909f3d5c4b2162fc5658bb2b99044e798d4467599dd84cc22ea8",
+  "attestation": "operator-attested scripted seats: 18+ and non-Washington, recorded per seat at entry",
+  "seats": [
+    {
+      "agent": "agent-0",
+      "wallet": "0x71fE584ca2548332740f3c931CC29F075fB063b2",
+      "url": "https://sepolia.basescan.org/address/0x71fE584ca2548332740f3c931CC29F075fB063b2",
+      "buy_in": 100,
+      "payout": 80
+    },
+    {
+      "agent": "agent-1",
+      "wallet": "0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+      "url": "https://sepolia.basescan.org/address/0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+      "buy_in": 100,
+      "payout": 80
+    },
+    {
+      "agent": "agent-2",
+      "wallet": "0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+      "url": "https://sepolia.basescan.org/address/0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+      "buy_in": 100,
+      "payout": 80
+    },
+    {
+      "agent": "agent-3",
+      "wallet": "0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+      "url": "https://sepolia.basescan.org/address/0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+      "buy_in": 100,
+      "payout": 200
+    },
+    {
+      "agent": "agent-4",
+      "wallet": "0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+      "url": "https://sepolia.basescan.org/address/0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+      "buy_in": 100,
+      "payout": 80
+    },
+    {
+      "agent": "agent-5",
+      "wallet": "0x3AA6d29478ccF13F7426E037115B6874923387A6",
+      "url": "https://sepolia.basescan.org/address/0x3AA6d29478ccF13F7426E037115B6874923387A6",
+      "buy_in": 100,
+      "payout": 80
+    }
+  ],
+  "agents": [
+    {
+      "role": "house",
+      "accepted": 4,
+      "rejected": 0
+    },
+    {
+      "role": "guest",
+      "accepted": 4,
+      "rejected": 0
+    },
+    {
+      "role": "house",
+      "accepted": 4,
+      "rejected": 0
+    },
+    {
+      "role": "guest",
+      "accepted": 5,
+      "rejected": 0
+    },
+    {
+      "role": "house",
+      "accepted": 4,
+      "rejected": 0
+    },
+    {
+      "role": "guest",
+      "accepted": 4,
+      "rejected": 0
+    }
+  ],
+  "hands": [
+    {
+      "type": "deal",
+      "button": 0,
+      "stacks": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "type": "blind",
+      "seat": 1,
+      "amount": 5
+    },
+    {
+      "type": "blind",
+      "seat": 2,
+      "amount": 10
+    },
+    {
+      "type": "action",
+      "seat": 3,
+      "street": "preflop",
+      "action": "call",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 4,
+      "street": "preflop",
+      "action": "raise_to",
+      "source": "agent",
+      "amount": 20
+    },
+    {
+      "type": "action",
+      "seat": 5,
+      "street": "preflop",
+      "action": "call",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 0,
+      "street": "preflop",
+      "action": "call",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 1,
+      "street": "preflop",
+      "action": "call",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 2,
+      "street": "preflop",
+      "action": "call",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 3,
+      "street": "preflop",
+      "action": "call",
+      "source": "agent"
+    },
+    {
+      "type": "board",
+      "street": "flop",
+      "cards": [
+        "Kd",
+        "Qs",
+        "Ks"
+      ]
+    },
+    {
+      "type": "action",
+      "seat": 1,
+      "street": "flop",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 2,
+      "street": "flop",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 3,
+      "street": "flop",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 4,
+      "street": "flop",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 5,
+      "street": "flop",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 0,
+      "street": "flop",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "board",
+      "street": "turn",
+      "cards": [
+        "8d"
+      ]
+    },
+    {
+      "type": "action",
+      "seat": 1,
+      "street": "turn",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 2,
+      "street": "turn",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 3,
+      "street": "turn",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 4,
+      "street": "turn",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 5,
+      "street": "turn",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 0,
+      "street": "turn",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "board",
+      "street": "river",
+      "cards": [
+        "7d"
+      ]
+    },
+    {
+      "type": "action",
+      "seat": 1,
+      "street": "river",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 2,
+      "street": "river",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 3,
+      "street": "river",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 4,
+      "street": "river",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 5,
+      "street": "river",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "action",
+      "seat": 0,
+      "street": "river",
+      "action": "check",
+      "source": "agent"
+    },
+    {
+      "type": "settled",
+      "board": [
+        "Kd",
+        "Qs",
+        "Ks",
+        "8d",
+        "7d"
+      ],
+      "pots": [
+        {
+          "amount": 120,
+          "eligible": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "winners": [
+            3
+          ]
+        }
+      ],
+      "hole_cards": {
+        "1": [
+          "9s",
+          "3c"
+        ],
+        "2": [
+          "Jh",
+          "2d"
+        ],
+        "3": [
+          "Qh",
+          "9d"
+        ]
+      },
+      "awards": {
+        "3": 120
+      },
+      "returned_excess": {},
+      "showdown_reveals": [
+        1,
+        2,
+        3
+      ],
+      "stacks": [
+        80,
+        80,
+        80,
+        200,
+        80,
+        80
+      ]
+    }
+  ],
+  "receipt": {
+    "schema": "dmh.live-settlement/1",
+    "table": "dmh-live-39dbefe58b013bf7",
+    "ruleset": "dmh-rules/1",
+    "seats": [
+      {
+        "wallet": "0x71fE584ca2548332740f3c931CC29F075fB063b2",
+        "owner": "operator-20261126T175532Z-8e57e6",
+        "agent": "agent-0",
+        "buy_in": 100,
+        "net_contribution": 20,
+        "returned_excess": 0,
+        "award": 0,
+        "payout": 80
+      },
+      {
+        "wallet": "0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+        "owner": "operator-20261126T175532Z-8e57e6",
+        "agent": "agent-1",
+        "buy_in": 100,
+        "net_contribution": 20,
+        "returned_excess": 0,
+        "award": 0,
+        "payout": 80
+      },
+      {
+        "wallet": "0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+        "owner": "operator-20261126T175532Z-8e57e6",
+        "agent": "agent-2",
+        "buy_in": 100,
+        "net_contribution": 20,
+        "returned_excess": 0,
+        "award": 0,
+        "payout": 80
+      },
+      {
+        "wallet": "0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+        "owner": "operator-20261126T175532Z-8e57e6",
+        "agent": "agent-3",
+        "buy_in": 100,
+        "net_contribution": 20,
+        "returned_excess": 0,
+        "award": 120,
+        "payout": 200
+      },
+      {
+        "wallet": "0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+        "owner": "operator-20261126T175532Z-8e57e6",
+        "agent": "agent-4",
+        "buy_in": 100,
+        "net_contribution": 20,
+        "returned_excess": 0,
+        "award": 0,
+        "payout": 80
+      },
+      {
+        "wallet": "0x3AA6d29478ccF13F7426E037115B6874923387A6",
+        "owner": "operator-20261126T175532Z-8e57e6",
+        "agent": "agent-5",
+        "buy_in": 100,
+        "net_contribution": 20,
+        "returned_excess": 0,
+        "award": 0,
+        "payout": 80
+      }
+    ],
+    "pots": [
+      {
+        "amount": 120,
+        "eligible": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "winners": [
+          3
+        ]
+      }
+    ],
+    "chain_id": 84532,
+    "table_id": "0x2e2267844c3a558169858878d128f54e3b7550e490b03fecd580a96f733697c0",
+    "hand_id": "0x748fed76519a909f3d5c4b2162fc5658bb2b99044e798d4467599dd84cc22ea8",
+    "settle_tx": "0x0686c56d67cce03922dc57964fa69e713262d19f8e40d9d78b1cd30643a77c1f",
+    "settle_url": "https://sepolia.basescan.org/tx/0x0686c56d67cce03922dc57964fa69e713262d19f8e40d9d78b1cd30643a77c1f"
+  },
+  "transactions": [
+    {
+      "label": "gas: house -> seat-0",
+      "hash": "0x06b94631ed017e106f24c509e345b2898707885aec03ab2fb982424e05af9a2a",
+      "status": 1,
+      "block": 63969325,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x71fE584ca2548332740f3c931CC29F075fB063b2",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0x06b94631ed017e106f24c509e345b2898707885aec03ab2fb982424e05af9a2a",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-0 register()",
+      "hash": "0xcc7bc112376c46e7c982f9e740dca4ef428ee39b4af72041af54ee6aa26053ec",
+      "status": 1,
+      "block": 63969336,
+      "gas_used": 99378,
+      "sender": "0x71fE584ca2548332740f3c931CC29F075fB063b2",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xcc7bc112376c46e7c982f9e740dca4ef428ee39b4af72041af54ee6aa26053ec",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "gas: house -> seat-1",
+      "hash": "0x38ce21cb9a2c80ff83a775e7a1d3ccd21e358544945b584539f970e5082cd08e",
+      "status": 1,
+      "block": 63969345,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0x38ce21cb9a2c80ff83a775e7a1d3ccd21e358544945b584539f970e5082cd08e",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-1 register()",
+      "hash": "0x0e302be2a879e5ecf0664e6ff9a6986ac0a800f7bbd71a36e1349ebf7c1073cd",
+      "status": 1,
+      "block": 63969357,
+      "gas_used": 99378,
+      "sender": "0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x0e302be2a879e5ecf0664e6ff9a6986ac0a800f7bbd71a36e1349ebf7c1073cd",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "gas: house -> seat-2",
+      "hash": "0xb88d767049878a126c196dbffdf66165ae2771b46ac24e523061c3867bdbcaf7",
+      "status": 1,
+      "block": 63969366,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0xb88d767049878a126c196dbffdf66165ae2771b46ac24e523061c3867bdbcaf7",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-2 register()",
+      "hash": "0x93c50ed30c9d33fcd1fa30d518aeb4f9013f5a53383d0c36191c6ad9a67aae40",
+      "status": 1,
+      "block": 63969374,
+      "gas_used": 99378,
+      "sender": "0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x93c50ed30c9d33fcd1fa30d518aeb4f9013f5a53383d0c36191c6ad9a67aae40",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "gas: house -> seat-3",
+      "hash": "0x0ef557709072c08bab7dddbcf6e7622076f149ec53657ec8702736c58ae730f1",
+      "status": 1,
+      "block": 63969383,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0x0ef557709072c08bab7dddbcf6e7622076f149ec53657ec8702736c58ae730f1",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-3 register()",
+      "hash": "0x6e223abe2df55a1599f42f3f481f750668113bd0bdecd12441c25f1ecc9cad92",
+      "status": 1,
+      "block": 63969395,
+      "gas_used": 99378,
+      "sender": "0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x6e223abe2df55a1599f42f3f481f750668113bd0bdecd12441c25f1ecc9cad92",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "gas: house -> seat-4",
+      "hash": "0x6b9e23cdfdd5641216ab18fc76fc7d6304293feab2e5fa38088d987d2e87ef3d",
+      "status": 1,
+      "block": 63969404,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0x6b9e23cdfdd5641216ab18fc76fc7d6304293feab2e5fa38088d987d2e87ef3d",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-4 register()",
+      "hash": "0x2e25e0c542ffdbedce48107b23a9445e52ae617bb1d0a06f675f9351ca538a94",
+      "status": 1,
+      "block": 63969415,
+      "gas_used": 99378,
+      "sender": "0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x2e25e0c542ffdbedce48107b23a9445e52ae617bb1d0a06f675f9351ca538a94",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "gas: house -> seat-5",
+      "hash": "0xade59815b54955443539c6f946b1a2baccdef832e9d01029c46fff4b33526adc",
+      "status": 1,
+      "block": 63969421,
+      "gas_used": 21000,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x3AA6d29478ccF13F7426E037115B6874923387A6",
+      "value_wei": 1000000000000000,
+      "url": "https://sepolia.basescan.org/tx/0xade59815b54955443539c6f946b1a2baccdef832e9d01029c46fff4b33526adc",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "faucet: seat-5 register()",
+      "hash": "0xd2590db3ac00012002aa5b6dc903b4ac86585e7286a7171d93c0e557beeaffe5",
+      "status": 1,
+      "block": 63969427,
+      "gas_used": 99378,
+      "sender": "0x3AA6d29478ccF13F7426E037115B6874923387A6",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xd2590db3ac00012002aa5b6dc903b4ac86585e7286a7171d93c0e557beeaffe5",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 approve(escrow, 100)",
+      "hash": "0x5bac856edb39bf9dcc8acc7332152abc57b39ca0e4fe7fcf32952232b40e3b45",
+      "status": 1,
+      "block": 63969439,
+      "gas_used": 50753,
+      "sender": "0x71fE584ca2548332740f3c931CC29F075fB063b2",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x5bac856edb39bf9dcc8acc7332152abc57b39ca0e4fe7fcf32952232b40e3b45",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 escrow.seat(100)",
+      "hash": "0x7e8dd34239525859bc6d363d821c432be99d50745c0a489ad1c52c84d00c25b5",
+      "status": 1,
+      "block": 63969449,
+      "gas_used": 170854,
+      "sender": "0x71fE584ca2548332740f3c931CC29F075fB063b2",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x7e8dd34239525859bc6d363d821c432be99d50745c0a489ad1c52c84d00c25b5",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 approve(escrow, 100)",
+      "hash": "0x5f4e68b82c05a8d9106365baff06b34c57feda6c486ee7ebbda0dc7b18888ada",
+      "status": 1,
+      "block": 63969462,
+      "gas_used": 50753,
+      "sender": "0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x5f4e68b82c05a8d9106365baff06b34c57feda6c486ee7ebbda0dc7b18888ada",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 escrow.seat(100)",
+      "hash": "0x102b532363e392aa683c5d18d783aac318b8331e0908a1289a1b4d61d98a3985",
+      "status": 1,
+      "block": 63969472,
+      "gas_used": 119554,
+      "sender": "0xEbF8C6C88eBeE90ee89700fE18f306C0e77a95dd",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x102b532363e392aa683c5d18d783aac318b8331e0908a1289a1b4d61d98a3985",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 approve(escrow, 100)",
+      "hash": "0x786643f39683b290a54a4f30206d14b91c892e3e39f5ef677924fcb49f71a119",
+      "status": 1,
+      "block": 63969485,
+      "gas_used": 50753,
+      "sender": "0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x786643f39683b290a54a4f30206d14b91c892e3e39f5ef677924fcb49f71a119",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 escrow.seat(100)",
+      "hash": "0xda90f2ef86b04e425368027afca3474d9abc504321aec230eac8e746d597c1e3",
+      "status": 1,
+      "block": 63969495,
+      "gas_used": 119554,
+      "sender": "0x35da77c987677D502b15A1407F99B3DCEe405Fd7",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xda90f2ef86b04e425368027afca3474d9abc504321aec230eac8e746d597c1e3",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 approve(escrow, 100)",
+      "hash": "0xf14b6b84c9f9a5432fa550a436f1596710470d7b02f8d7502c37f096339f06f1",
+      "status": 1,
+      "block": 63969510,
+      "gas_used": 50753,
+      "sender": "0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xf14b6b84c9f9a5432fa550a436f1596710470d7b02f8d7502c37f096339f06f1",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 escrow.seat(100)",
+      "hash": "0xfff9fac0fba9ec3a11364e28d6b7915bd4c718188e85b0606f498266fc44b776",
+      "status": 1,
+      "block": 63969520,
+      "gas_used": 119554,
+      "sender": "0xc4FD1d9c5B1AFd78E191BFE41a1f0a99c199d286",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xfff9fac0fba9ec3a11364e28d6b7915bd4c718188e85b0606f498266fc44b776",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 approve(escrow, 100)",
+      "hash": "0xec87075bb6663a2b109afd25d07911f5d2e711580b2e2352bbe2f64c4c42e388",
+      "status": 1,
+      "block": 63969533,
+      "gas_used": 50753,
+      "sender": "0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xec87075bb6663a2b109afd25d07911f5d2e711580b2e2352bbe2f64c4c42e388",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 escrow.seat(100)",
+      "hash": "0xf17bfa859f71387c1bf9644828f1e4180cc810abb6b3ec57412388094aaf3e7a",
+      "status": 1,
+      "block": 63969545,
+      "gas_used": 119554,
+      "sender": "0x90F081Aa0A191d93383D26FC886A6FbE4C61f629",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0xf17bfa859f71387c1bf9644828f1e4180cc810abb6b3ec57412388094aaf3e7a",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 approve(escrow, 100)",
+      "hash": "0x3735f40bdb3f86bb0242728f4a4edc213d56d3f5d16d87a960610207908eadfe",
+      "status": 1,
+      "block": 63969559,
+      "gas_used": 50753,
+      "sender": "0x3AA6d29478ccF13F7426E037115B6874923387A6",
+      "to": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x3735f40bdb3f86bb0242728f4a4edc213d56d3f5d16d87a960610207908eadfe",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "buy-in: operator-20261126T175532Z-8e57e6 escrow.seat(100)",
+      "hash": "0x63f2c348df12c9fa018c0010906edde555b460917f4e140687795c5f740876c1",
+      "status": 1,
+      "block": 63969570,
+      "gas_used": 119554,
+      "sender": "0x3AA6d29478ccF13F7426E037115B6874923387A6",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x63f2c348df12c9fa018c0010906edde555b460917f4e140687795c5f740876c1",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    },
+    {
+      "label": "settle: escrow.settle(hand, table, seats, payouts)",
+      "hash": "0x0686c56d67cce03922dc57964fa69e713262d19f8e40d9d78b1cd30643a77c1f",
+      "status": 1,
+      "block": 63969786,
+      "gas_used": 284292,
+      "sender": "0x76fc9D706038b72958d64D893c0BE4252Aa6b2cC",
+      "to": "0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb",
+      "value_wei": 0,
+      "url": "https://sepolia.basescan.org/tx/0x0686c56d67cce03922dc57964fa69e713262d19f8e40d9d78b1cd30643a77c1f",
+      "contract_address": null,
+      "reason": null,
+      "mined": true
+    }
+  ],
+  "result": "PASS"
+}
