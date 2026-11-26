@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import random
@@ -100,10 +101,13 @@ def test_projection_across_random_legal_traces(seats):
         acting_seat legal history time_remaining_ms time_bank_ms rng_commitment session_done""".split())
     for _ in range(8):
         room = Session(seats, hands=1, fast=True)
+        early = []
         while True:
             hand = room.hand
             for seat in range(seats):
                 obs = room.observe(seat)
+                if not hand.is_complete:
+                    early.append(json.dumps(obs))
                 assert set(obs) == fields
                 assert obs["hole_cards"] == hand.hole_cards[seat]
                 visible = set(hand.board + hand.hole_cards[seat])
@@ -115,6 +119,13 @@ def test_projection_across_random_legal_traces(seats):
                 assert (obs["legal"] is not None) == (seat == hand.actor)
             if room.done:
                 assert sum(hand.stacks) == seats * 1000
+                # The shuffle seed and salt stay private until settlement.
+                for raw in hand.reveal():
+                    forms = (raw.hex(), base64.b64encode(raw).decode().rstrip("="),
+                             base64.urlsafe_b64encode(raw).decode().rstrip("="))
+                    for text in early:
+                        assert raw.hex() not in text.lower()
+                        assert not any(form in text for form in forms)
                 break
             actor = hand.actor
             legal = room.observe(actor)["legal"]

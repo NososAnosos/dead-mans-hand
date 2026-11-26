@@ -66,6 +66,16 @@ The funded-seat integration is built and verified locally. `./run-escrow-demo.sh
 
 The Phase 3 exit evidence is saved at [docs/fixtures/phase-3-hu-transcript.json](fixtures/phase-3-hu-transcript.json), regenerable with `.venv/bin/python -m gateway.transcript PATH`. Two agent processes played three heads-up hands through the gateway in ranked fixed-cadence mode. The public histories contain an accepted-agent action, an invalid fallback after two rejected submissions, and a timeout fallback, and no event before settlement carries hole cards (only the showdown winner's cards appear). That file is the public event fixture the spectator phase replays; the gateway client is the solver phase's starting seat.
 
+On November 26, following an adversarial audit, the Phase 3 exit evidence gained a house+guest artifact: [docs/fixtures/phase-3-hu-guest-transcript.json](fixtures/phase-3-hu-guest-transcript.json). Regenerate it with `.venv/bin/python -m gateway.transcript --roles house guest PATH`. It holds three heads-up hands played by the reference house and an independent cooperative guest through the gateway, with only accepted agent actions. Both fixtures now carry a `session` block that the generator reads from the live session and the tests check for `"fast": false`. Both generator runs also checked that no event or observation before settlement contains the hand's seed or salt. `tests/test_tcp_gateway.py` replaces the manual loopback-TCP procedure: one server process and two agent processes complete three hands over real TCP. The chaos fixture was regenerated with the same generator so that it carries the metadata. Its cards and stacks differ from the earlier copy because every hand draws a fresh CSPRNG seed. Its roles, cadence and fallback coverage are unchanged.
+
+| Field | Value |
+| --- | --- |
+| Tested revision (commit) | `e7323a1` + this commit (branch `claude/phase3-evidence`) |
+| Reproduction | `.venv/bin/python -m pytest -q tests/test_transcript.py tests/test_tcp_gateway.py tests/test_gateway.py` |
+| Observed result | `120 passed, 1 skipped` full suite; targeted transcript/TCP/gateway files 26 passed; both fixtures generated with `fast: false`, 3 hands; regenerated chaos fixture action sequence matches the previous fixture |
+| Artifacts | `docs/fixtures/phase-3-hu-transcript.json` (house+chaos), `docs/fixtures/phase-3-hu-guest-transcript.json` (house+guest) |
+| Remaining gaps | None for the Phase 3 exit criterion. Live funded seats still wait on Phase 2 items 2–3. |
+
 ## Subsequent phases
 
 | Phase | First integration | Exit evidence and handoff |

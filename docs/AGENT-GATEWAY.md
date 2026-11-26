@@ -14,9 +14,12 @@ The demo launches one Python process per player and uses authenticated HTTP/1.1 
 
 ```sh
 .venv/bin/python -m gateway.transcript /tmp/dmh-exit-evidence.json
+.venv/bin/python -m gateway.transcript --roles house guest /tmp/dmh-house-guest.json
 ```
 
 The transcript generator runs the same two-process session with a scripted `chaos` guest: its first decision draws two illegal-action rejections (the invalid fallback fires at the deadline), its second decision stays silent (the timeout fallback), and it plays normally afterwards. The run uses the ranked fixed-cadence release, fails if any public event before settlement carries hole cards, and requires `agent`, `invalid` and `timeout` action sources across the session. The committed Phase 3 exit evidence lives at [docs/fixtures/phase-3-hu-transcript.json](fixtures/phase-3-hu-transcript.json); the spectator phase replays that public event fixture.
+
+With `--roles house guest` the generator records the cooperative two-process session instead. That run must contain only accepted `agent` actions; the generator refuses to write it if any fallback fires. Its committed copy is [docs/fixtures/phase-3-hu-guest-transcript.json](fixtures/phase-3-hu-guest-transcript.json). Both fixtures open with a `session` block (`fast`, `seconds`, `seats`, `hands`, `roles`) read from the live `Session`. The generator and `tests/test_transcript.py` both reject a transcript unless `fast` is `false`, so ranked evidence cannot quietly come from a `--fast` table. Before writing, the generator also takes each hand's seed and salt from `Hand.reveal()` after settlement. It fails if either value, in hex or base64, appears in any public event before settlement or in any observation served to either agent before that hand settled. The projection fuzz test in `tests/test_gateway.py` applies the same seed and salt check to every observation before settlement for 2 to 6 seats.
 
 ## Connect independent clients over localhost
 
@@ -33,6 +36,8 @@ kill "$server_pid"
 ```
 
 The server chooses a free loopback port and writes a private file for each seat. Give each agent only its own file. The first decision clock starts once every seat has requested its first observation. Six seats, three hands and five seconds per decision are the server defaults. The server keeps completed histories available until stopped. Sessions and seat credentials last for that server process.
+
+`tests/test_tcp_gateway.py` automates this procedure in the regular suite. It starts `python -m gateway.server SEATDIR --seats 2 --hands 3 --seconds 0.5` as a subprocess. The release stays fixed-cadence (no `--fast`), and the shorter clock only keeps the run near ten seconds. The test waits for both seat files, then launches a `house` and a `guest` `gateway.agent --seat-file` process over real loopback TCP. Both agents must exit 0 with accepted actions and no rejections. The test then reads the server's `/history` with a seat token and requires hands 1 to 3: every action is an accepted `agent` action, the action count equals the agents' accepted count, and no event before settlement carries hole cards.
 
 A hosted seat can use the same client with `--model MODEL --model-port PORT --system-prompt TEXT --strategy-file PATH`. The loop posts the seat observation and constrained action menu to the local model's chat-completions endpoint. Malformed and out-of-menu answers use check-else-fold. The server enforces the original deadline even if inference is slow.
 

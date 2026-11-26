@@ -1,4 +1,14 @@
 {
+  "session": {
+    "fast": false,
+    "seconds": 0.25,
+    "seats": 2,
+    "hands": 3,
+    "roles": [
+      "house",
+      "chaos"
+    ]
+  },
   "agents": [
     {
       "role": "house",
@@ -177,9 +187,9 @@
           "type": "board",
           "street": "flop",
           "cards": [
-            "Ad",
-            "4h",
-            "5c"
+            "9s",
+            "Qd",
+            "7d"
           ]
         },
         {
@@ -200,7 +210,7 @@
           "type": "board",
           "street": "turn",
           "cards": [
-            "7c"
+            "6s"
           ]
         },
         {
@@ -221,7 +231,7 @@
           "type": "board",
           "street": "river",
           "cards": [
-            "8h"
+            "Ac"
           ]
         },
         {
@@ -241,11 +251,11 @@
         {
           "type": "settled",
           "board": [
-            "Ad",
-            "4h",
-            "5c",
-            "7c",
-            "8h"
+            "9s",
+            "Qd",
+            "7d",
+            "6s",
+            "Ac"
           ],
           "pots": [
             {
@@ -255,26 +265,31 @@
                 1
               ],
               "winners": [
-                1
+                0
               ]
             }
           ],
           "hole_cards": {
             "1": [
-              "Kh",
-              "Kd"
+              "Tc",
+              "Js"
+            ],
+            "0": [
+              "2c",
+              "Qh"
             ]
           },
           "awards": {
-            "1": 40
+            "0": 40
           },
           "returned_excess": {},
           "showdown_reveals": [
-            1
+            1,
+            0
           ],
           "stacks": [
-            995,
-            1005
+            1035,
+            965
           ]
         }
       ]
