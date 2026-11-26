@@ -36,6 +36,29 @@ class _StoredSeat(NamedTuple):
     token_hash: str
 
 
+def restore_room(seats, seed, salt, seconds, created, journal, advanced, now):
+    """Replay seat inputs on their original clock, then expose the request time."""
+    wallets = [seat.wallet for seat in seats]
+    chips = [seat.chips for seat in seats]
+    hand = Hand(HandConfig(wallets, chips, 0, 5, 10), seed=seed, salt=salt)
+    at = created
+    room = Session(len(wallets), hands=1, seconds=seconds, clock=lambda: at,
+                   wait_for_seats=True, first_hand=hand)
+    for at, seat, command in journal:
+        if command is None:
+            room.observe(seat)
+        else:
+            try:
+                room.submit(seat, command)
+            except Reject as error:
+                if command["action"] != "invalid" or error.status != 422:
+                    raise RuntimeError("could not replay funded decision") from error
+    at = advanced
+    room.tick()
+    at = now
+    return room
+
+
 class FundedTable:
     def __init__(self, escrow: Escrow, table: str):
         self.escrow = escrow
@@ -91,26 +114,7 @@ class FundedTable:
         return self._token_seats.get(_token_hash(token))
 
     def _restore(self, seed, salt, seconds, created, journal, advanced, now):
-        """Replay seat inputs on their original clock, then expose the request time."""
-        wallets = [seat.wallet for seat in self.seats]
-        chips = [seat.chips for seat in self.seats]
-        hand = Hand(HandConfig(wallets, chips, 0, 5, 10), seed=seed, salt=salt)
-        at = created
-        room = Session(len(wallets), hands=1, seconds=seconds, clock=lambda: at,
-                       wait_for_seats=True, first_hand=hand)
-        for at, seat, command in journal:
-            if command is None:
-                room.observe(seat)
-            else:
-                try:
-                    room.submit(seat, command)
-                except Reject as error:
-                    if command["action"] != "invalid" or error.status != 422:
-                        raise RuntimeError("could not replay funded decision") from error
-        at = advanced
-        room.tick()
-        at = now
-        return room
+        return restore_room(self.seats, seed, salt, seconds, created, journal, advanced, now)
 
     def _run(self, operation, seat=None, body=None):
         db = self.escrow.db
