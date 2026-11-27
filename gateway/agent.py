@@ -26,17 +26,26 @@ class StdioTransport:
 
 class SeatClient:
     def __init__(self, port, token, stdio=False):
+        self.port = port
         self.token = token
+        self.stdio = stdio
         self.http = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         if stdio:
             self.http.sock = StdioTransport()
 
     def request(self, method, path, body=None):
-        self.http.request(method, path, body=json.dumps(body) if body is not None else None,
-                          headers={"Authorization": "Bearer " + self.token,
-                                   "Content-Type": "application/json"})
-        reply = self.http.getresponse()
-        return reply.status, json.loads(reply.read())
+        payload = json.dumps(body) if body is not None else None
+        headers = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json"}
+        for attempt in range(2):
+            try:
+                self.http.request(method, path, body=payload, headers=headers)
+                reply = self.http.getresponse()
+                return reply.status, json.loads(reply.read())
+            except (BrokenPipeError, ConnectionResetError, http.client.HTTPException):
+                if self.stdio or attempt == 1:
+                    raise
+                self.http.close()
+                self.http = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
 
 
 def choose(obs, role, state):
