@@ -16,9 +16,12 @@ BANNED = [r"casino", r"\bearn", r"win crypto", r"\binvest", r"\byield",
           r"\bstak(e|ed|es|ing)\b", r"\breward"]
 
 PUBLISHED = [
-    "spectator/index.html",
-    "spectator/table.css",
-    "spectator/table.js",
+    "web/index.html",
+    "web/src/App.jsx",
+    "web/src/Cards.jsx",
+    "web/src/lobby.jsx",
+    "web/src/styles.css",
+    "web/src/tableState.js",
     "spectator/ratings.json",
     "docs/SPECTATOR.md",
 ]

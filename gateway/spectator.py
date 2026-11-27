@@ -1,7 +1,8 @@
-"""Read-only spectator feed and page server.
+"""Spectator feed and page server (read-only, one gated whisper route).
 
-A separate HTTP listener that serves the static page under spectator/ and one
-server-sent events stream, /feed. The stream carries the session's existing
+A separate HTTP listener that serves the committed React build under
+spectator/app/ (sources in web/, built with Vite) and one server-sent
+events stream, /feed. The stream carries the session's existing
 public projection verbatim: the per-hand `history` list that Session builds
 (deal, blinds, released actions, board cards) and the `settled` event built
 from Hand.public_record(), so hole cards appear only as the showdown policy
@@ -11,10 +12,13 @@ Why a standalone listener rather than a route on gateway.server: every route on
 the gateway handler is seat-token authenticated and two of them are private
 (the seat's own observation and action submission). A spectator listener built
 from its own handler class has no code path to those routes or to seat tokens:
-it accepts GET only, answers a fixed whitelist of paths, and reads the session
-only through Session.public_hands() and the public `history` list under the
-table lock. Live mode runs the unchanged gateway handler on a loopback-only
-port for the agents and this listener on its own port, in one process.
+it answers a fixed whitelist of GET paths, plus one write route, POST
+/whisper, that exists only when the operator launches a live local table
+with --whisper (unranked exhibition; it injects a capped chat message and
+can never submit an action). It reads the session only through
+Session.public_hands() and the public `history` list under the table lock.
+Live mode runs the unchanged gateway handler on a loopback-only port for
+the agents and this listener on its own port, in one process.
 
 Feed sources:
   ReplaySource  a committed transcript fixture (docs/fixtures/*.json), checked
@@ -47,15 +51,18 @@ DEFAULT_FIXTURE = ROOT / "docs" / "fixtures" / "phase-5-six-max-receipts.json"
 DEFAULT_PORT = 8479
 
 # Exact paths only. Nothing outside this table is ever read from disk.
+# The page is the committed Vite build (web/ sources, built into
+# spectator/app/); hashed bundle names under /assets/ are served from
+# that directory only, with traversal rejected in the handler.
 STATIC = {
-    "/": ("spectator/index.html", "text/html; charset=utf-8"),
-    "/index.html": ("spectator/index.html", "text/html; charset=utf-8"),
-    "/table.css": ("spectator/table.css", "text/css; charset=utf-8"),
-    "/table.js": ("spectator/table.js", "text/javascript; charset=utf-8"),
+    "/": ("spectator/app/index.html", "text/html; charset=utf-8"),
+    "/index.html": ("spectator/app/index.html", "text/html; charset=utf-8"),
     "/ratings.json": ("spectator/ratings.json", "application/json"),
     "/docs/AGENT-GATEWAY.md": ("docs/AGENT-GATEWAY.md", "text/plain; charset=utf-8"),
     "/docs/SPECTATOR.md": ("docs/SPECTATOR.md", "text/plain; charset=utf-8"),
 }
+APP_DIR = "spectator/app/assets"
+ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
 
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -165,7 +172,7 @@ class LiveSource:
     OBSERVER_STATUS_FIELDS = ("role", "name", "prompt", "chat", "model_port")
 
     def __init__(self, session, poll=0.1, heartbeat=15.0, names=None, label="gateway session",
-                 omniscient=False, status_dir=None):
+                 omniscient=False, status_dir=None, whisper=False):
         self.session = session
         self.poll = poll
         self.heartbeat = heartbeat
@@ -173,6 +180,9 @@ class LiveSource:
         self.label = label
         self.omniscient = omniscient
         self.status_dir = Path(status_dir) if status_dir else None
+        # Whisper is a local exhibition channel only: it is enabled by the
+        # operator at launch, never by the page, and never on a replay.
+        self.whisper = bool(whisper)
 
     def meta(self):
         with self.session.lock:
@@ -180,7 +190,14 @@ class LiveSource:
             tournament = bool(getattr(self.session, "tournament", False))
         return {"mode": self.mode, "source": self.label, "seats": seats,
                 "names": self.names, "loop": False, "omniscient": self.omniscient,
-                "tournament": tournament}
+                "whisper": self.whisper, "tournament": tournament}
+
+    def post_whisper(self, body):
+        from gateway.session import Reject
+        try:
+            return 200, self.session.post_whisper(body)
+        except Reject as error:
+            return error.status, {"error": str(error)}
 
     def pause_after(self, event):
         return 0
@@ -292,6 +309,21 @@ def spectator_handler(source, root=ROOT, sleep=time.sleep):
                 return self.gated_stream()
             if path == "/healthz":
                 return self.reply(200, {"ok": True, "mode": source.mode})
+            if path.startswith("/assets/"):
+                name = path[len("/assets/"):]
+                suffix = Path(name).suffix
+                if (not name or "/" in name or "\\" in name or ".." in name
+                        or suffix not in ASSET_TYPES):
+                    return self.reply(404, {"error": "unknown route"})
+                try:
+                    raw = (root / APP_DIR / name).read_bytes()
+                except OSError:
+                    return self.reply(404, {"error": "asset missing"})
+                self.send_response(200)
+                self.headers_common(ASSET_TYPES[suffix], len(raw))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             if path not in STATIC:
                 return self.reply(404, {"error": "unknown route"})
             name, content_type = STATIC[path]
@@ -306,18 +338,42 @@ def spectator_handler(source, root=ROOT, sleep=time.sleep):
             self.end_headers()
             self.wfile.write(raw)
 
-        def gated_stream(self):
-            """The feed opens only past the 18+ attestation, and never for
-            Washington state. The edge header (Cloudflare) wins over the
-            visitor's own declaration; both are checked."""
+        def gate_error(self):
+            """18+ attestation required, Washington refused. The edge header
+            (Cloudflare) wins over the visitor's own declaration."""
             query = parse_qs(urlsplit(self.path).query)
             region = (self.headers.get("CF-Region") or self.headers.get("CF-IPRegion")
                       or query.get("region", [""])[0]).strip().upper()
             if region in ("WA", "WASHINGTON"):
-                return self.reply(451, {"error": "not available in Washington state"})
+                return 451, {"error": "not available in Washington state"}
             if query.get("attest", [""])[0] != "18":
-                return self.reply(403, {"error": "age attestation required"})
+                return 403, {"error": "age attestation required"}
+            return None
+
+        def gated_stream(self):
+            error = self.gate_error()
+            if error is not None:
+                return self.reply(*error)
             return self.stream()
+
+        def do_POST(self):
+            # The single write route: a crowd whisper, and only when the
+            # operator launched a live table with --whisper. Every other
+            # POST (and every write on a replay) stays 405 read-only.
+            if urlsplit(self.path).path != "/whisper" or not getattr(source, "whisper", False):
+                return self.refuse()
+            error = self.gate_error()
+            if error is not None:
+                return self.reply(*error)
+            size = self.headers.get("Content-Length", "")
+            if not (size.isascii() and size.isdigit() and len(size) <= 5 and int(size) <= 65536):
+                return self.reply(400, {"error": "invalid whisper body"})
+            try:
+                body = json.loads(self.rfile.read(int(size)) or b"null")
+            except (ValueError, UnicodeDecodeError):
+                return self.reply(400, {"error": "invalid whisper body"})
+            status, data = source.post_whisper(body)
+            return self.reply(status, data)
 
         def refuse(self):
             # Read-only: there is no write route on this listener. A small body
@@ -328,7 +384,7 @@ def spectator_handler(source, root=ROOT, sleep=time.sleep):
             self.close_connection = True
             self.reply(405, {"error": "read-only spectator feed"})
 
-        do_POST = do_PUT = do_PATCH = do_DELETE = refuse
+        do_PUT = do_PATCH = do_DELETE = refuse
 
         def send_event(self, name, data, event_id=None):
             chunk = "" if event_id is None else f"id: {event_id}\n"
@@ -461,17 +517,23 @@ def _run_live(args):
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
                 json.dump({"port": table.server_port, "token": token}, f)
             paths.append(path)
-        source = LiveSource(session, names=names, omniscient=args.omniscient, status_dir=args.live)
+        source = LiveSource(session, names=names, omniscient=args.omniscient,
+                            status_dir=args.live, whisper=args.whisper)
         spectator = _serve_spectator(source, args.host, args.port)
         print(f"Table seats on 127.0.0.1:{table.server_port} (seat files in {args.live})", flush=True)
         print(f"Spectator on http://{args.host}:{spectator.server_port}/ (live"
-              f"{', OBSERVER VIEW: all hole cards visible' if args.omniscient else ''})", flush=True)
+              f"{', OBSERVER VIEW: all hole cards visible' if args.omniscient else ''}"
+              f"{', WHISPER OPEN: crowd whispers reach chat-enabled seats, unranked exhibition' if args.whisper else ''})", flush=True)
         try:
             for i, (path, role) in enumerate(zip(paths, roles or ())):
-                agents.append(subprocess.Popen(
-                    [sys.executable, "-m", "gateway.agent", "--seat-file", str(path), "--role", role,
-                     "--status-file", str(args.live / f"seat-{i}.status.json")],
-                    cwd=ROOT, stdout=subprocess.DEVNULL))
+                command = [sys.executable, "-m", "gateway.agent", "--seat-file", str(path),
+                           "--role", role,
+                           "--status-file", str(args.live / f"seat-{i}.status.json")]
+                # Reference seats always listen to table chat (bot-to-bot
+                # talk and greetings). The crowd whisper channel itself is
+                # only opened by --whisper, never by default.
+                command += ["--chat", "--name", (names[i] if names else role)]
+                agents.append(subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL))
             table.serve_forever(poll_interval=0.05)
         except KeyboardInterrupt:
             pass
@@ -506,6 +568,8 @@ def main():
                         help="live: seat labels for the page (who drives each seat)")
     parser.add_argument("--omniscient", action="store_true",
                         help="live: observer view; stream every seat's hole cards (never for public use)")
+    parser.add_argument("--whisper", action="store_true",
+                        help="live: open the crowd whisper channel (unranked exhibition, never for public or funded play)")
     parser.add_argument("--fast", action="store_true",
                         help="live: unranked immediate release on action submit")
     parser.add_argument("--tournament", action="store_true",
@@ -518,6 +582,8 @@ def main():
 
     if args.omniscient and not args.live:
         parser.error("--omniscient requires --live")
+    if args.whisper and not args.live:
+        parser.error("--whisper requires --live")
     if args.fast and not args.live:
         parser.error("--fast requires --live")
     if args.tournament and not args.live:

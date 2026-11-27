@@ -304,6 +304,58 @@ def test_status_writer_and_play_reporting(tmp_path, monkeypatch):
     assert json.loads(play_status.read_text()) == {"state": "done", "model": "test-model"}
 
 
+def test_scripted_seats_answer_whispers_but_stay_quiet_otherwise():
+    from gateway.agent import scripted_say
+
+    obs = {"seat": 1, "stacks": [1000, 1000, 1000], "hand_id": 1}
+    state = {}
+    # Silent table, not this seat's greeting hand: nothing to say.
+    quiet = {"messages": [], "can_speak": True}
+    assert scripted_say(quiet, obs, state, "guest") == (None, None)
+    # A directed whisper gets an answer from its target seat only.
+    whispered = {"can_speak": True, "messages": [
+        {"id": 7, "seat": -1, "name": "whisper", "to_seat": 1, "text": "push them",
+         "addressed_to_you": True}]}
+    say, to_seat = scripted_say(whispered, obs, state, "guest")
+    assert say and to_seat is None
+    # The same whisper is not re-answered on the next decision.
+    assert scripted_say(whispered, obs, state, "guest") == (None, None)
+    # Another seat does not answer a whisper directed elsewhere.
+    other = {"seat": 0, "stacks": [1000, 1000, 1000], "hand_id": 1}
+    assert scripted_say(whispered, other, {}, "house") == (None, None)
+    # Without speaking budget, even a directed whisper gets no reply.
+    broke = {"can_speak": False, "messages": whispered["messages"]}
+    assert scripted_say(broke, obs, {}, "guest") == (None, None)
+
+
+def test_scripted_six_max_chat_rotates_without_duplicate_lockout():
+    from gateway.agent import scripted_say
+
+    roles = ("house", "guest", "chaos", "house", "guest", "chaos")
+    history = []
+    states = [{} for _ in range(6)]
+    for hand_id in range(1, 5):
+        for street in ("preflop", "flop", "turn", "river"):
+            for seat in range(6):
+                ctx = {
+                    "can_speak": True,
+                    "messages": [
+                        dict(m, addressed_to_you=(m.get("to_seat") == seat))
+                        for m in history[-10:]
+                    ],
+                }
+                obs = {"seat": seat, "stacks": [1000] * 6, "hand_id": hand_id, "street": street}
+                say, to_seat = scripted_say(ctx, obs, states[seat], roles[seat])
+                if say:
+                    assert all(m["text"].lower() != say.lower() for m in history[-4:])
+                    history.append({
+                        "id": len(history) + 1, "hand_id": hand_id,
+                        "seat": seat, "to_seat": to_seat, "text": say,
+                    })
+    assert len(history) >= 12
+    assert len({m["text"] for m in history}) >= 8
+
+
 def test_session_chat_aging_and_anti_slop_guardrails():
     now = [0.0]
     room = Session(3, hands=3, seconds=1, fast=True, clock=lambda: now[0])

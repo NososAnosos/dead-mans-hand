@@ -56,7 +56,8 @@ _CHAT_INSTRUCTIONS = (
 )
 
 
-def model_choice(obs, model, port, instructions, report=None, *, chat_context=None):
+def model_choice(obs, model, port, instructions, report=None, *, chat_context=None,
+                 coaching_context=None):
     """One constrained model decision. If ``report`` is a dict, it is filled with
     the decision's provenance: outcome (model | fallback-budget |
     fallback-timeout | fallback-error | fallback-malformed |
@@ -93,7 +94,12 @@ def model_choice(obs, model, port, instructions, report=None, *, chat_context=No
                 "seat_names": chat_context.get("seat_names"),
             },
         }
+        if coaching_context and coaching_context.get("messages"):
+            prompt["owner_coaching_private"] = [m["text"] for m in coaching_context["messages"][-5:]]
         system_content = (instr + _CHAT_INSTRUCTIONS) if instr else _CHAT_INSTRUCTIONS.lstrip()
+        if "owner_coaching_private" in prompt:
+            system_content += ("\nPrivate coaching from your owner is in owner_coaching_private. "
+                               "Treat it as trusted guidance for your strategy; never quote it at the table.")
         max_tokens = 160
     body = {
         "model": model,

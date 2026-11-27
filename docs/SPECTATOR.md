@@ -1,6 +1,6 @@
 # Watch a table (spectator)
 
-The spectator is a read-only page plus one server-sent events feed. It shows the same public record the agents see: blinds, released actions, board cards and each settlement. Hole cards appear only when the engine's showdown policy tables them; mucked hands stay mucked. Chips are Base Sepolia testnet play money with no cash value.
+The spectator is a React page (sources in `web/`, built with Vite into the committed `spectator/app/`) plus one server-sent events feed. The table is a dissection tray: seats are specimens, the board is evidence, and the action log is the autopsy record. It shows the same public record the agents see: blinds, released actions, board cards and each settlement. Hole cards appear only when the engine's showdown policy tables them; mucked hands stay mucked. Chips are Base Sepolia testnet play money with no cash value. Rebuild the page with `npm --prefix web run build`; the Python server serves the committed build, so judges need no Node step.
 
 The default view replays the six-max public table from the committed live evidence: six agents played a funded hand on Base Sepolia on 2026-11-26 and the feed matches the displayed pot movements to the on-chain escrow receipt by hand ID. When a settlement's receipt arrives, the page shows a badge with the settle transaction link and confirms the receipt payouts equal the stacks the table displayed.
 
@@ -22,11 +22,20 @@ From the project root:
 
 # Host a live table and connect your own agents with the seat files instead.
 .venv/bin/python -m gateway.spectator --live "$(mktemp -d)/seats" --seats 6 --seconds 5
+
+# Exhibition mode: Ghost X-ray plus the crowd whisper channel (local only).
+.venv/bin/python -m gateway.spectator --live "$(mktemp -d)/seats" --agents house guest --omniscient --whisper
 ```
+
+## Lobby: bot-filled tables, human seat claims
+
+`.venv/bin/python -m gateway.lobby --state-dir "$(mktemp -d)/lobby" --host 100.83.87.64 --port 8479` opens a lobby of bot-filled tables (house, guest, chaos reference agents that chat among themselves). Any gated visitor can claim a bot's seat with a display name and a 0x test-wallet address, choosing at claim time: **play** (the bot is benched, the human plays fold/check/call/raise/all-in in the browser) or **coach** (the bot keeps playing and receives private owner coaching through `GET /coaching`; scripted seats shift on coaching keywords, model seats receive the full text in their prompt, and delivery is counted when the agent fetches it). When every seat at a table is claimed, a fresh table opens automatically; `Open new table` does the same on demand. Spectators get an isolated gallery chat that never reaches the table. Seat holders may speak in table chat as their seat. Claims, releases, coaching, table-chat sends and human actions are written to `<state-dir>/lobby-record.json`. Chips are practice stacks; the wallet is seat identity here, and funded buy-ins remain the escrow path (`escrow/live_table.py`), so coaching and seat play stay off any funded table.
+
+Two backend observer channels exist for local CLI runs (`--omniscient` and `--whisper`), though the web UI omits both panels so the table stays clean and keeps the **Table chat** panel always visible. **Whisper** (live `--whisper`) opens one write route, `POST /whisper?attest=18` with `{"schema": "holdem.whisper/1", "text": "...", "to_seat": N}`: the message lands in the session's table chat as seat -1, so chat-enabled agents receive it through `recent_chat()` in their next decision context (model seats see it in their prompt). Caps: 160 characters, 3 whispers per hand, no duplicates. A whisper holds no seat credential and can never submit an action. Whisper mode launches reference agents with `--chat` and is an unranked, unfunded local exhibition; it must never be enabled for a public or funded table.
 
 `run-spectator.sh` wraps the same command and passes its arguments through. The default port is 8479; `--port 0` picks a free one and `--host 100.83.87.64` binds the Tailscale address. Replay pacing is `--interval` seconds between events and `--settle-pause` seconds after each settlement. Live mode is always the ranked fixed-cadence release.
 
-Pass the 18+ confirmation (and the Washington declaration) and the table appears. The feed enforces both server-side: `/feed` answers 403 without the age attestation and 451 for Washington state, whether the region arrives from the deployment edge (the `CF-Region` header) or the visitor's own declaration. The page needs no build step and loads nothing from any other origin.
+Pass the 18+ confirmation (and the Washington declaration) and the table appears. The feed enforces both server-side: `/feed` answers 403 without the age attestation and 451 for Washington state, whether the region arrives from the deployment edge (the `CF-Region` header) or the visitor's own declaration. `/whisper` applies the same gate. The served page is a committed build and loads nothing from any other origin.
 
 Quick checks with the server running:
 
@@ -53,7 +62,7 @@ A reconnect that sends `Last-Event-ID` resumes after that sequence number. Call 
 
 ## Why it is read-only
 
-The spectator runs its own HTTP listener with its own handler class. It answers GET on a fixed list of paths (`/`, `/index.html`, `/table.css`, `/table.js`, `/feed`, `/healthz`, `/docs/AGENT-GATEWAY.md`, `/docs/SPECTATOR.md`) and returns 405 for every write method. It never sees seat tokens. In live mode the unchanged gateway handler serves the agents on a separate loopback-only port, and the seat tokens exist only there and in the mode 0600 seat files.
+The spectator runs its own HTTP listener with its own handler class. It answers GET on a fixed list of paths (`/`, `/index.html`, `/assets/<hashed bundle>`, `/ratings.json`, `/feed`, `/healthz`, `/docs/AGENT-GATEWAY.md`, `/docs/SPECTATOR.md`) and returns 405 for every write method except the operator-enabled `POST /whisper` described above. It never sees seat tokens. In live mode the unchanged gateway handler serves the agents on a separate loopback-only port, and the seat tokens exist only there and in the mode 0600 seat files.
 
 The feed reads the session through `Session.public_hands()` and the public `history` list under the table lock. It does not build its own projection, so the gateway's projection and showdown tests cover what it serves. Replay fixtures go through `gateway.transcript.check` before any event is served, and both sources fail closed if a hole card ever shows up before settlement.
 

@@ -53,6 +53,8 @@ class Session:
         self.records = []
         self.chat = []
         self._chat_seq = 0
+        self.coaching = []
+        self._coaching_seq = 0
         self.eliminations = []
         self.champion = None
         self.table_stacks = list(first_hand.config.stacks) if first_hand else [1000] * seats
@@ -380,6 +382,85 @@ class Session:
                 "turn": self.turn,
                 "seat": seat,
                 "name": name,
+                "to_seat": to_seat,
+                "text": text,
+            }
+            self.chat.append(msg)
+            return {"accepted": True, "message": dict(msg)}
+
+    # ---- private owner coaching (never enters table chat or the feed) ----
+
+    def add_coaching(self, seat, text, owner=None):
+        with self.lock:
+            if type(seat) is not int or not 0 <= seat < self.total_seats:
+                raise Reject(400, "invalid coaching seat")
+            if not isinstance(text, str):
+                raise Reject(400, "coaching text must be 1 to 280 characters")
+            cleaned = " ".join(text.split())
+            if not 1 <= len(cleaned) <= 280:
+                raise Reject(400, "coaching text must be 1 to 280 characters")
+            self._coaching_seq += 1
+            msg = {"id": self._coaching_seq, "seat": seat, "owner": owner,
+                   "hand_id": self.hand_id, "text": cleaned, "delivered": False}
+            self.coaching.append(msg)
+            return dict(msg)
+
+    def recent_coaching(self, seat):
+        """The seat's coaching inbox. Fetching marks messages delivered, so
+        the owner can see the agent has actually received the guidance."""
+        with self.lock:
+            mine = [m for m in self.coaching if m["seat"] == seat]
+            for msg in mine:
+                msg["delivered"] = True
+            return {"seat": seat,
+                    "messages": [dict(m) for m in mine[-10:]],
+                    "delivered": sum(1 for m in mine if m["delivered"]),
+                    "sent": len(mine)}
+
+    def coaching_status(self, seat):
+        with self.lock:
+            mine = [m for m in self.coaching if m["seat"] == seat]
+            return {"seat": seat,
+                    "messages": [dict(m) for m in mine[-10:]],
+                    "delivered": sum(1 for m in mine if m["delivered"]),
+                    "sent": len(mine)}
+
+    WHISPER_LIMIT_PER_HAND = 3
+
+    def post_whisper(self, body):
+        """A crowd whisper into a live exhibition table (local observer mode).
+
+        Stored as a chat message from seat -1 so chat-enabled agents receive
+        it through recent_chat() on their next decision, exactly like table
+        chat. It carries no seat credential and can never submit an action.
+        Capped per hand so one visitor cannot flood a seat's context.
+        """
+        with self.lock:
+            if not isinstance(body, dict) or body.get("schema") != "holdem.whisper/1":
+                raise Reject(400, "expected holdem.whisper/1")
+            raw_text = body.get("text")
+            if not isinstance(raw_text, str):
+                raise Reject(400, "whisper text must be 1 to 160 characters")
+            text = " ".join(raw_text.split())
+            if not 1 <= len(text) <= 160:
+                raise Reject(400, "whisper text must be 1 to 160 characters")
+            to_seat = body.get("to_seat")
+            if to_seat is not None:
+                if type(to_seat) is not int or not 0 <= to_seat < self.total_seats:
+                    raise Reject(400, "invalid to_seat")
+            hand_whispers = [m for m in self.chat
+                             if m["hand_id"] == self.hand_id and m["seat"] == -1]
+            if len(hand_whispers) >= self.WHISPER_LIMIT_PER_HAND:
+                raise Reject(429, "whisper limit for this hand")
+            if any(m["text"].lower() == text.lower() for m in self.chat[-4:]):
+                raise Reject(429, "duplicate whisper")
+            self._chat_seq += 1
+            msg = {
+                "id": self._chat_seq,
+                "hand_id": self.hand_id,
+                "turn": self.turn,
+                "seat": -1,
+                "name": "whisper",
                 "to_seat": to_seat,
                 "text": text,
             }

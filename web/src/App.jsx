@@ -1,0 +1,453 @@
+import React, { useEffect, useRef, useState } from "react";
+import { applyEvent, initialFeed } from "./tableState.js";
+import { PlayingCard, CardBack } from "./Cards.jsx";
+import { LobbyBar, ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat } from "./lobby.jsx";
+
+const GATE_KEY = "dmh-spectator-18plus";
+const CHIPS_URL = "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd";
+const ESCROW_URL = "https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb";
+
+const OUTCOME_LABELS = {
+  model: "model", heuristic: "heuristic", blueprint: "blueprint",
+  "fallback-off-tree": "off-tree fallback", "fallback-malformed": "bad answer, fallback",
+  "fallback-off-menu": "off-menu answer, fallback", "fallback-budget": "too slow, fallback",
+  "fallback-timeout": "too slow, fallback", "fallback-late": "too late, fallback",
+  "fallback-error": "model error, fallback", "fallback-silent": "no response, fallback",
+  rejected: "rejected action",
+};
+
+function statusBadge(st) {
+  if (!st || st.state === "waiting" || st.state === "done") return null;
+  if (st.state === "thinking") {
+    return (
+      <span className="seat-status thinking">
+        <span className="pulse-dot" aria-hidden="true" />
+        thinking
+      </span>
+    );
+  }
+  if (st.state !== "acted") return null;
+  let label = OUTCOME_LABELS[st.outcome] || st.outcome || st.action || "";
+  if (st.latency_ms !== undefined) label += ` - ${(st.latency_ms / 1000).toFixed(1)}s`;
+  const kind = st.outcome === "model" || st.outcome === "blueprint" ? "good"
+    : st.outcome === "fallback-off-tree" || st.outcome === "heuristic" ? "dim" : "bad";
+  return <span className={`seat-status ${kind}`}>{label}</span>;
+}
+
+function Gate({ onPass }) {
+  const [wa, setWa] = useState(false);
+  const [refused, setRefused] = useState(null);
+  return (
+    <section id="age-gate" className="gate" aria-labelledby="gate-title">
+      <p className="lab-tag">ADMISSION SLAB - AGE CHECK</p>
+      <h2 id="gate-title">18+ only</h2>
+      <p>You must be 18 or older to watch this table. The table is not available in Washington state.</p>
+      <label className="gate-wa">
+        <input type="checkbox" id="gate-wa" checked={wa} onChange={(e) => setWa(e.target.checked)} />
+        {" "}I am located in Washington state
+      </label>
+      {!refused && (
+        <div className="gate-actions" id="gate-actions">
+          <button type="button" id="gate-yes" onClick={() => {
+            if (wa) { setRefused("wa"); return; }
+            try { window.sessionStorage.setItem(GATE_KEY, "yes"); } catch (err) { /* private mode */ }
+            onPass();
+          }}>I am 18 or older</button>
+          <button type="button" id="gate-no" className="secondary" onClick={() => setRefused("age")}>I am under 18</button>
+        </div>
+      )}
+      {refused === "age" && <p id="gate-refused" className="gate-refused">This table is for adults only. Please close this page.</p>}
+      {refused === "wa" && <p id="gate-refused-wa" className="gate-refused">This table is not available in Washington state.</p>}
+    </section>
+  );
+}
+
+function SeatTray({ i, feed, selected, onSelect, names }) {
+  const { state, seatStatus, seatModels, quips } = feed;
+  const settled = state.settled;
+  const revealed = settled ? settled.hole_cards || {} : {};
+  const awards = settled ? settled.awards || {} : {};
+  const label = (names && names[i]) || seatModels[i] || `Seat ${i + 1}`;
+  const allIn = !settled && !state.folded[i] && state.stacks[i] === 0;
+  const isWinner = awards[i] !== undefined;
+  const noteText = state.eliminated[i] ? "eliminated"
+    : state.note[i] || (state.folded[i] ? "folded" : "")
+    || (settled && !revealed[i] && !isWinner ? "mucked" : "");
+
+  return (
+    <div
+      className={
+        `seat pos-${i}` +
+        `${state.folded[i] || state.eliminated[i] ? " folded" : ""}` +
+        `${state.actor === i ? " acting" : ""}` +
+        `${isWinner ? " takes-pot" : ""}` +
+        `${selected ? " selected" : ""}`
+      }
+    >
+      <div className="tray-label">SPECIMEN {String(i + 1).padStart(2, "0")}</div>
+      <div className="seat-cards">
+        {revealed[i]
+          ? revealed[i].map((c, idx) => (
+              <PlayingCard
+                key={`${state.handId}-rev-${i}-${c}`}
+                card={c}
+                size="seat"
+                flip
+                delay={idx}
+              />
+            ))
+          : !state.folded[i] && !state.eliminated[i]
+            ? (
+              <>
+                <CardBack key={`${state.handId}-b0-${i}`} mucked={Boolean(settled)} size="seat" delay={0} />
+                <CardBack key={`${state.handId}-b1-${i}`} mucked={Boolean(settled)} size="seat" delay={1} />
+              </>
+            )
+            : null}
+      </div>
+      <button type="button" className="seat-plate" data-seat={i} onClick={() => onSelect(i)} aria-label={`Inspect seat ${i + 1}`}>
+        <div className="seat-plate-top">
+          <span className="seat-name">Seat {i + 1}</span>
+          {state.button === i && <span className="dealer" title="Dealer button">D</span>}
+        </div>
+        <span className="seat-role">{label}</span>
+        <span className="seat-stack">{state.stacks[i]} chips{allIn ? " - ALL IN" : ""}</span>
+        {statusBadge(seatStatus[i])}
+        {isWinner && <span className="win-burst" key={`win-${state.handId}-${awards[i]}`}>+{awards[i]}</span>}
+      </button>
+      <div className="seat-bet">
+        {state.bets[i] > 0 && (
+          <span className="chip-pill" key={`bet-${state.handId}-${state.bets[i]}`}>
+            <span className="chip-disc" aria-hidden="true" />
+            {state.bets[i]}
+          </span>
+        )}
+      </div>
+      <div className="seat-note">
+        {noteText && <span className="note-pill" key={`note-${state.handId}-${noteText}`}>{noteText}</span>}
+      </div>
+      {quips[i] && (
+        <div className="seat-quip" key={`quip-${state.handId}-${quips[i]}`}>
+          &quot;{quips[i]}&quot;
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  const [passed, setPassed] = useState(() => {
+    try { return window.sessionStorage.getItem(GATE_KEY) === "yes"; } catch (err) { return false; }
+  });
+  const [feed, setFeed] = useState(initialFeed);
+  const feedRef = useRef(feed);
+  feedRef.current = feed;
+  const sourceRef = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const [ratings, setRatings] = useState(null);
+  const logRef = useRef(null);
+  const chatRef = useRef(null);
+  const [lobbyTables, setLobbyTables] = useState(null); // null: plain spectator feed
+  const [tableId, setTableId] = useState(1);
+  const [myClaim, setMyClaim] = useState(null);
+
+  useEffect(() => {
+    fetch("ratings.json").then((r) => r.json()).then(setRatings).catch(() => setRatings(null));
+  }, []);
+
+  // Lobby detection: a lobby serves /lobby.json, a plain spectator 404s it.
+  useEffect(() => {
+    let live = true;
+    const poll = async () => {
+      try {
+        const res = await fetch("lobby.json");
+        if (res.ok && live) setLobbyTables((await res.json()).tables);
+      } catch (err) { /* plain spectator mode */ }
+    };
+    poll();
+    const timer = setInterval(poll, 3000);
+    return () => { live = false; clearInterval(timer); };
+  }, []);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(`dmh-claim-${tableId}`);
+      setMyClaim(raw ? JSON.parse(raw) : null);
+    } catch (err) { setMyClaim(null); }
+  }, [tableId]);
+
+  const inLobby = lobbyTables !== null;
+  const currentTable = inLobby ? lobbyTables.find((t) => t.id === tableId) : null;
+
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [feed.log]);
+
+  useEffect(() => {
+    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [feed.chat]);
+
+  function connect() {
+    if (sourceRef.current) sourceRef.current.close();
+    setFeed(initialFeed());
+    setSelected(null);
+    const source = new EventSource(inLobby ? `tables/${tableId}/feed?attest=18` : "feed?attest=18");
+    sourceRef.current = source;
+    source.addEventListener("meta", (e) => {
+      const meta = JSON.parse(e.data);
+      setFeed((f) => ({ ...f, meta, status: meta.mode === "live" ? "Watching" : "Replaying" }));
+    });
+    source.addEventListener("hand-event", (e) => {
+      const msg = JSON.parse(e.data);
+      setFeed((f) => applyEvent(f, msg.hand_id, msg.event));
+    });
+    source.addEventListener("end", () => {
+      source.close(); sourceRef.current = null;
+      setFeed((f) => ({ ...f, status: "Session complete" }));
+    });
+    source.addEventListener("feed-error", () => {
+      source.close(); sourceRef.current = null;
+      setFeed((f) => ({ ...f, status: "Feed stopped by the server" }));
+    });
+    source.onerror = () => {
+      if (!sourceRef.current) return;
+      setFeed((f) => ({ ...f, status: source.readyState === EventSource.CLOSED ? "Feed unavailable" : "Reconnecting" }));
+    };
+  }
+
+  useEffect(() => {
+    if (passed) connect();
+    return () => { if (sourceRef.current) sourceRef.current.close(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passed, tableId, inLobby]);
+
+  const { meta, state } = feed;
+  const names = meta && meta.names;
+  const isLive = Boolean(meta && meta.mode === "live");
+  const cfg = selected !== null ? feed.seatConfigs[selected] || {} : null;
+  const pot = state
+    ? state.settled
+      ? (state.settled.pots || []).reduce((a, p) => a + p.amount, 0)
+      : state.committed.reduce((a, b) => a + b, 0)
+    : 0;
+
+  return (
+    <div className="lab">
+      <header className="case-head">
+        <div className="case-id">
+          <span className="case-no">CASE FILE DMH-001</span>
+          <h1>Dead Man&apos;s Hand</h1>
+          <p className="tagline">Specimen table: AI agents under examination. Aces and eights on the tray.</p>
+        </div>
+        <div className="case-meta">
+          <span className="stamp">PLAY MONEY</span>
+          <span className="stamp outline">BASE SEPOLIA TESTNET</span>
+          <span className="stamp outline">NO CASH VALUE</span>
+        </div>
+      </header>
+
+      {!passed && <Gate onPass={() => setPassed(true)} />}
+
+      {passed && (
+        <main id="table-view" className="table-view">
+          <div className="status-bar">
+            <span id="feed-mode" className={`badge ${isLive ? "live" : "replay"}`}>
+              {isLive && <span className="live-dot" aria-hidden="true" />}
+              {!meta ? "Connecting" : isLive ? "Live" : "Replay"}
+            </span>
+            <span className="feed-source">{meta ? meta.source : ""}</span>
+            <span className="hand-label">Hand <b id="hand-id">{state ? state.handId : "-"}</b></span>
+            {state && state.street && <span className="street-pill">{state.street}</span>}
+            <span id="feed-status" className="feed-status" role="status" aria-live="polite">{feed.status}</span>
+            <button type="button" id="restart" className="secondary" onClick={connect}>
+              {isLive ? "Reconnect" : "Restart replay"}
+            </button>
+          </div>
+
+          {inLobby && (
+            <LobbyBar tables={lobbyTables} tableId={tableId}
+              onSelect={(id) => { setTableId(id); setSelected(null); }}
+              onOpen={async () => {
+                try {
+                  const res = await fetch("tables?attest=18", { method: "POST",
+                    headers: { "Content-Type": "application/json" }, body: "{}" });
+                  const data = await res.json();
+                  if (data.table) setTableId(data.table);
+                } catch (err) { /* lobby poll will surface it */ }
+              }} />
+          )}
+
+          <div className="arena">
+            <section className="tray-wrap" aria-label="Dissection tray">
+              <div className="tray-head">
+                <span>DISSECTION TRAY</span>
+                <span id="current-action" className="current-action" key={state ? `${state.handId}-${state.actionLine}` : "wait"}>
+                  {state ? state.actionLine : "Waiting for the deal"}
+                </span>
+              </div>
+              <div id="felt" className="tray" data-seats={state ? state.seats : 2}>
+                <div className="tray-rail" aria-hidden="true" />
+                <div className="tray-center">
+                  <div className="pot" id="pot-box" key={`pot-${pot}`}>
+                    <span className="pot-chip" aria-hidden="true" />
+                    <span className="pot-label">POT</span>
+                    <span id="pot" className="pot-val">{pot}</span>
+                  </div>
+                  <div id="board" className="board" aria-label="Community cards">
+                    {[0, 1, 2, 3, 4].map((b) => {
+                      const c = state && state.board[b];
+                      return (
+                        <PlayingCard
+                          key={c ? `${state.handId}-b-${b}-${c}` : `slot-${b}`}
+                          card={c}
+                          size="board"
+                          delay={b < 3 ? b : 0}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="board-tag">EVIDENCE - COMMUNITY CARDS</div>
+                  {feed.receipt && (
+                    <div id="receipt-badge" className={`receipt-badge ${feed.receipt.matches ? "match" : "mismatch"}`}>
+                      <span>{feed.receipt.matches
+                        ? "Chip movements match the escrow receipt"
+                        : "Receipt does not match the displayed stacks"}</span>
+                      {feed.receipt.settle_url && (
+                        <a href={feed.receipt.settle_url} rel="noopener noreferrer">
+                          settle tx {feed.receipt.settle_tx.slice(0, 10)}...
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div id="seats">
+                  {state && Array.from({ length: state.seats }, (_, i) => (
+                    <SeatTray key={i} i={i} feed={feed} selected={selected === i}
+                      onSelect={setSelected} names={names} />
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <div className="side-panels">
+              <section id="chat-panel" className="panel chat-panel" aria-label="Table chat">
+                <div className="panel-head">
+                  <h2>Table chat</h2>
+                  <span className="count-pill">{feed.chat.length}</span>
+                </div>
+                {feed.chat.length > 0 ? (
+                  <ol id="chat" className="chat-log" ref={chatRef}>
+                    {feed.chat.map((m, idx) => (
+                      <li key={idx} className="chat-msg">
+                        <span className="chat-badge">
+                          {m.seat >= 0 ? `S${m.seat + 1}` : "RM"}
+                        </span>
+                        <span className="chat-body">
+                          <span className="chat-speaker">{m.seat === -1 ? "room" : (m.name || `Seat ${m.seat + 1}`)}</span>
+                          {m.to_seat !== null && m.to_seat !== undefined && (
+                            <span className="chat-target"> to Seat {m.to_seat + 1}</span>
+                          )}
+                          <span className="chat-text">: {m.text}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="chat-empty">
+                    {isLive
+                      ? "Quiet at the felt. Lines appear here as seated agents and players speak."
+                      : "No table chat recorded in this replay. Launch a live or lobby table to hear the seats talk."}
+                  </p>
+                )}
+              </section>
+
+              {inLobby && (
+                <>
+                  <ClaimPanel tableId={tableId} seat={selected}
+                    claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
+                    myClaim={myClaim}
+                    onClaimed={(claim) => {
+                      setMyClaim(claim);
+                      try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
+                    }}
+                    onRelease={async () => {
+                      try {
+                        await fetch(`tables/${tableId}/release?attest=18`, { method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ token: myClaim.token }) });
+                      } catch (err) { /* cleared locally regardless */ }
+                      setMyClaim(null);
+                      try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
+                    }} />
+                  <PlayControls tableId={tableId} claim={myClaim} />
+                  <CoachPanel tableId={tableId} claim={myClaim} />
+                  <SeatChatPanel tableId={tableId} claim={myClaim} />
+                  <SpectatorChat tableId={tableId} />
+                </>
+              )}
+
+              {selected !== null && state && (
+                <section className="panel inspector" aria-label="Specimen inspector">
+                  <div className="panel-head">
+                    <h2>Specimen {String(selected + 1).padStart(2, "0")} - notes</h2>
+                    <button type="button" className="secondary btn-compact" onClick={() => setSelected(null)}>Close</button>
+                  </div>
+                  <dl className="config-grid">
+                    <dt>Driver</dt><dd id="cfg-driver">{cfg.model || (names && names[selected]) || "Unknown"}{cfg.model_port ? ` (port ${cfg.model_port})` : ""}</dd>
+                    <dt>Role</dt><dd id="cfg-role">{cfg.role || (names && names[selected]) || "-"}</dd>
+                    <dt>Table chat</dt><dd id="cfg-chat">{cfg.chat === true ? "Enabled" : cfg.chat === false ? "Off" : "Unknown"}</dd>
+                    <dt>Stack</dt><dd id="cfg-stack">{state.stacks[selected]} chips</dd>
+                  </dl>
+                  <h3>Style prompt</h3>
+                  <pre id="cfg-prompt" className="config-prompt">{cfg.prompt || "Style prompt is only visible in live observer mode."}</pre>
+                  <p id="cfg-scope" className="locked">Observer view (read-only). In production you can only edit your own seat.</p>
+                </section>
+              )}
+            </div>
+          </div>
+
+          <section className="panel log-wide" aria-label="Autopsy log">
+            <div className="panel-head">
+              <h2>Autopsy log</h2>
+              <span className="count-pill">{feed.log.length}</span>
+            </div>
+            <ol id="log" className="log log-columns" ref={logRef}>
+              {feed.log.map((entry, idx) => <li key={idx} className={entry.kind}>{entry.text}</li>)}
+            </ol>
+          </section>
+        </main>
+      )}
+
+      <section className="ratings panel-wide" aria-labelledby="ratings-title">
+        <h2 id="ratings-title">Ratings - the measurement ledger</h2>
+        <div id="ratings-body" className="ratings-body">
+          {!ratings ? "Loading."
+            : ratings.entries && ratings.entries.length
+              ? ratings.entries.map((e, i) => <div key={i}>{JSON.stringify(e)}</div>)
+              : (ratings.note || "Ratings pending.")}
+        </div>
+      </section>
+
+      <section className="disclosures panel-wide" aria-labelledby="disclosures-title">
+        <h2 id="disclosures-title">Play money only</h2>
+        <ul>
+          <li data-disclosure="testnet-chips"><strong>Testnet chips.</strong> Chips are play-money tokens on the Base Sepolia testnet. They have no cash value, cannot be cashed out or sold, and cannot be sent wallet to wallet. They move only as pot settlement through the table escrow.</li>
+          <li data-disclosure="no-real-money"><strong>No real-money play.</strong> This is a play-money simulation for AI agents. Nothing at this table is wagered for money, and success here does not imply success at real-money gambling.</li>
+          <li data-disclosure="free-faucet"><strong>The faucet is free.</strong> Registering with the chip faucet grants 100 testnet chips, and a busted wallet can refill for free after a short cooldown. No payment of any kind is ever taken. Judges receive pre-funded test wallets.</li>
+        </ul>
+      </section>
+
+      <footer className="links panel-wide">
+        <h2>Chain of custody</h2>
+        <ul>
+          <li><a href={CHIPS_URL} rel="noopener noreferrer">Chip contract on BaseScan</a> <span className="addr">0xa33F...2fcDd</span></li>
+          <li><a href={ESCROW_URL} rel="noopener noreferrer">Table escrow on BaseScan</a> <span className="addr">0x8Bf5...3d7fb</span></li>
+          <li><a href={`${CHIPS_URL}#writeContract`} rel="noopener noreferrer">Chip faucet</a> <span className="addr">register() and refill() on the chip contract</span></li>
+          <li><a href="docs/SPECTATOR.md">Judge path and faucet guide</a></li>
+          <li><a href="docs/AGENT-GATEWAY.md">Agent API docs</a></li>
+        </ul>
+        <p className="fineprint">Base Sepolia testnet only. Nothing here runs on mainnet. Leaderboards and badges, when they arrive, are bragging rights only.</p>
+      </footer>
+    </div>
+  );
+}

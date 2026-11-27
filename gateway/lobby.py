@@ -1,0 +1,476 @@
+"""Lobby: bot-filled tables that humans can take seats at.
+
+One listener, many tables. Each table is a practice Session filled with
+reference agents (house, guest, chaos) that chat among themselves. A
+visitor who passes the 18+ gate (and is not in Washington) can claim a
+bot's seat two ways, chosen at claim time:
+
+  play   the bot is benched and the human plays the hand in the browser
+         with their own test-wallet address bound to the seat;
+  coach  the bot keeps playing and the owner guides it through a private
+         coaching channel that never enters table chat or the feed.
+
+Spectators get an isolated chat that touches nothing at the table. Seat
+holders may speak in table chat as their seat (that is the dangerous
+door, and it is seat-gated). When every seat at a table is claimed, a
+fresh bot-filled table opens automatically. All claims, coaching and
+table-chat sends are written to the lobby audit record.
+
+Chips are practice stacks. Wallet addresses are seat identity for the
+testnet build; funded buy-ins remain in escrow/live_table.py, and no
+claim here moves real or testnet funds.
+"""
+
+import argparse
+import hashlib
+import itertools
+import json
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from gateway.server import handler_for
+from gateway.session import Reject, Session
+from gateway.spectator import APP_DIR, ASSET_TYPES, PAGE_POLICY, STATIC, LiveSource
+
+ROOT = Path(__file__).resolve().parent.parent
+ROLES = ("house", "guest", "chaos")
+
+
+def _hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Room:
+    def __init__(self, lobby, table_id, seats=6, hands=200, seconds=5.0, bots=True):
+        self.lobby = lobby
+        self.id = table_id
+        self.seats = seats
+        self.session = Session(seats, hands=hands, seconds=seconds, wait_for_seats=True)
+        self.tokens = [secrets.token_urlsafe(32) for _ in range(seats)]
+        self.roles = [ROLES[i % len(ROLES)] for i in range(seats)]
+        self.names = list(self.roles)
+        self.claims = {}          # seat -> {mode, name, wallet, token_hash, at}
+        self.spectator_chat = []  # isolated: never reaches the session
+        self.spec_seq = 0
+        self.bots = bots
+        self.procs = {}
+        self.seat_dir = lobby.state_dir / f"table-{table_id}"
+        self.source = LiveSource(self.session, names=self.names, status_dir=self.seat_dir)
+        self.gateway = None
+        if bots:
+            self._start_gateway()
+
+    # -- bot fleet ------------------------------------------------------
+
+    def _start_gateway(self):
+        session = self.session
+
+        class TableServer(ThreadingHTTPServer):
+            def service_actions(self):
+                session.tick()
+
+        self.seat_dir.mkdir(mode=0o700, parents=True)
+        self.gateway = TableServer(("127.0.0.1", 0), handler_for(session, self.tokens))
+        threading.Thread(target=self.gateway.serve_forever,
+                         kwargs={"poll_interval": 0.05}, daemon=True).start()
+        for i, token in enumerate(self.tokens):
+            path = self.seat_dir / f"seat-{i}.json"
+            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+                json.dump({"port": self.gateway.server_port, "token": token}, f)
+        for seat in range(self.seats):
+            self.spawn_bot(seat)
+
+    def spawn_bot(self, seat):
+        if not self.bots or self.session.done:
+            return
+        self.kill_bot(seat)
+        self.procs[seat] = subprocess.Popen(
+            [sys.executable, "-m", "gateway.agent",
+             "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
+             "--role", self.roles[seat],
+             "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
+             "--chat", "--name", self.roles[seat]],
+            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def kill_bot(self, seat):
+        proc = self.procs.pop(seat, None)
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+    # -- claims ----------------------------------------------------------
+
+    def claim(self, seat, mode, name, wallet):
+        if mode not in ("play", "coach"):
+            raise Reject(400, "mode must be play or coach")
+        if type(seat) is not int or not 0 <= seat < self.seats:
+            raise Reject(400, "invalid seat")
+        if seat in self.claims:
+            raise Reject(409, "seat already claimed")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
+            raise Reject(400, "name must be 1 to 40 characters")
+        if (not isinstance(wallet, str) or len(wallet) != 42 or not wallet.startswith("0x")
+                or any(c not in "0123456789abcdefABCDEF" for c in wallet[2:])):
+            raise Reject(400, "wallet must be a 0x test-wallet address")
+        token = secrets.token_urlsafe(32)
+        self.claims[seat] = {"mode": mode, "name": name.strip(), "wallet": wallet,
+                             "token_hash": _hash(token), "at": time.time()}
+        if mode == "play":
+            self.kill_bot(seat)
+        self.lobby.audit(self.id, "claim", seat=seat, mode=mode,
+                         name=self.claims[seat]["name"], wallet=wallet)
+        full = len(self.claims) == self.seats
+        new_table = self.lobby.spawn_table() if full else None
+        return {"token": token, "seat": seat, "mode": mode,
+                "table_full": full, "new_table": new_table}
+
+    def claim_for_token(self, token):
+        if not isinstance(token, str):
+            return None, None
+        digest = _hash(token)
+        for seat, claim in self.claims.items():
+            if claim["token_hash"] == digest:
+                return seat, claim
+        return None, None
+
+    def release(self, token):
+        seat, claim = self.claim_for_token(token)
+        if claim is None:
+            raise Reject(401, "unknown claim token")
+        del self.claims[seat]
+        self.lobby.audit(self.id, "release", seat=seat, mode=claim["mode"], name=claim["name"])
+        if claim["mode"] == "play":
+            self.spawn_bot(seat)
+        return {"released": seat}
+
+    # -- human play --------------------------------------------------------
+
+    def observe_for(self, seat):
+        return self.session.observe(seat)
+
+    def act_for(self, token, action, amount=None):
+        seat, claim = self.claim_for_token(token)
+        if claim is None or claim["mode"] != "play":
+            raise Reject(401, "a play-mode claim is required")
+        obs = self.session.observe(seat)
+        if obs.get("waiting_for_seats") or not obs.get("legal"):
+            raise Reject(409, "not your turn")
+        body = {"schema": "holdem.act/1", "hand_id": obs["hand_id"], "turn": obs["turn"],
+                "action": action}
+        if action in ("bet_to", "raise_to"):
+            body["amount"] = amount
+        result = self.session.submit(seat, body)
+        self.lobby.audit(self.id, "human-action", seat=seat, action=action, amount=amount)
+        return result
+
+    # -- chat channels -----------------------------------------------------
+
+    def post_spectator_chat(self, name, text):
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
+            raise Reject(400, "name must be 1 to 40 characters")
+        if not isinstance(text, str) or not 1 <= len(" ".join(text.split())) <= 240:
+            raise Reject(400, "message must be 1 to 240 characters")
+        self.spec_seq += 1
+        msg = {"id": self.spec_seq, "name": name.strip(), "text": " ".join(text.split()),
+               "at": time.time()}
+        self.spectator_chat.append(msg)
+        return dict(msg)
+
+    def post_table_chat(self, token, text):
+        seat, claim = self.claim_for_token(token)
+        if claim is None:
+            raise Reject(401, "a claimed seat is required for table chat")
+        result = self.session.post_chat(
+            seat, {"schema": "holdem.chat/1", "text": text, "name": claim["name"]})
+        self.lobby.audit(self.id, "table-chat", seat=seat, name=claim["name"], text=text)
+        return result
+
+    def post_coaching(self, token, text):
+        seat, claim = self.claim_for_token(token)
+        if claim is None or claim["mode"] != "coach":
+            raise Reject(401, "a coach-mode claim is required")
+        msg = self.session.add_coaching(seat, text, owner=claim["name"])
+        self.lobby.audit(self.id, "coaching", seat=seat, owner=claim["name"], text=text)
+        return msg
+
+    def summary(self):
+        with self.session.lock:
+            done = self.session.done
+            hands = len(self.session.records)
+            current = self.session.hand_id
+        return {"id": self.id, "seats": self.seats, "done": done,
+                "hands_done": hands, "current_hand": current,
+                "roles": self.roles,
+                "claims": {str(s): {"mode": c["mode"], "name": c["name"], "wallet": c["wallet"]}
+                           for s, c in self.claims.items()},
+                "full": len(self.claims) == self.seats}
+
+
+class Lobby:
+    def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True):
+        self.state_dir = Path(state_dir)
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.seats = seats
+        self.hands = hands
+        self.seconds = seconds
+        self.bots = bots
+        self.rooms = {}
+        self._next_id = 1
+        self.audit_log = []
+        self.record_path = self.state_dir / "lobby-record.json"
+        self.spawn_table()
+
+    def spawn_table(self):
+        table_id = self._next_id
+        self._next_id += 1
+        self.rooms[table_id] = Room(self, table_id, self.seats, self.hands,
+                                    self.seconds, self.bots)
+        self.audit(table_id, "table-opened", seats=self.seats)
+        return table_id
+
+    def audit(self, table_id, kind, **fields):
+        entry = {"at": time.time(), "table": table_id, "kind": kind, **fields}
+        self.audit_log.append(entry)
+        try:
+            tmp = self.record_path.with_name(self.record_path.name + ".tmp")
+            tmp.write_text(json.dumps({"audit": self.audit_log,
+                                       "tables": [r.summary() for r in self.rooms.values()]},
+                                      indent=2))
+            os.replace(tmp, self.record_path)
+        except OSError:
+            pass
+
+    def summary(self):
+        return {"tables": [room.summary() for room in self.rooms.values()]}
+
+
+def lobby_handler(lobby):
+    class LobbyHandler(BaseHTTPRequestHandler):
+        server_version = "DeadMansHandLobby/1"
+        timeout = 30
+
+        def log_message(self, format, *args):
+            pass
+
+        def reply(self, status, data):
+            raw = json.dumps(data, allow_nan=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            if status == 405:
+                self.send_header("Allow", "GET, POST")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def gate_error(self):
+            query = parse_qs(urlsplit(self.path).query)
+            region = (self.headers.get("CF-Region") or self.headers.get("CF-IPRegion")
+                      or query.get("region", [""])[0]).strip().upper()
+            if region in ("WA", "WASHINGTON"):
+                return 451, {"error": "not available in Washington state"}
+            if query.get("attest", [""])[0] != "18":
+                return 403, {"error": "age attestation required"}
+            return None
+
+        def read_body(self):
+            size = self.headers.get("Content-Length", "")
+            if not (size.isascii() and size.isdigit() and len(size) <= 5 and int(size) <= 65536):
+                raise Reject(400, "invalid body")
+            try:
+                return json.loads(self.rfile.read(int(size)) or b"null")
+            except (ValueError, UnicodeDecodeError):
+                raise Reject(400, "invalid body") from None
+
+        def room(self, table_id):
+            room = lobby.rooms.get(table_id)
+            if room is None:
+                raise Reject(404, "unknown table")
+            return room
+
+        def do_GET(self):
+            try:
+                path = urlsplit(self.path).path
+                if path == "/healthz":
+                    return self.reply(200, {"ok": True, "mode": "lobby",
+                                            "tables": len(lobby.rooms)})
+                if path == "/lobby.json":
+                    return self.reply(200, lobby.summary())
+                if path == "/ratings.json" or path in STATIC:
+                    name, kind = STATIC[path] if path in STATIC else (
+                        "spectator/ratings.json", "application/json")
+                    return self.asset(name, kind)
+                if path.startswith("/assets/"):
+                    return self.bundle(path)
+                parts = [p for p in path.split("/") if p]
+                if len(parts) == 3 and parts[0] == "tables":
+                    room = self.room(int(parts[1]) if parts[1].isdigit() else -1)
+                    if parts[2] == "feed":
+                        return self.stream(room)
+                    if parts[2] == "spectator-chat":
+                        return self.reply(200, {"messages": room.spectator_chat[-100:]})
+                    if parts[2] == "me":
+                        return self.me(room)
+                return self.reply(404, {"error": "unknown route"})
+            except Reject as error:
+                return self.reply(error.status, {"error": str(error)})
+
+        def asset(self, name, kind):
+            try:
+                raw = (ROOT / name).read_bytes()
+            except OSError:
+                return self.reply(404, {"error": "asset missing"})
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            if kind.startswith("text/html"):
+                self.send_header("Content-Security-Policy", PAGE_POLICY)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def bundle(self, path):
+            name = path[len("/assets/"):]
+            suffix = Path(name).suffix
+            if not name or "/" in name or ".." in name or suffix not in ASSET_TYPES:
+                return self.reply(404, {"error": "unknown route"})
+            return self.asset(str(Path(APP_DIR) / name), ASSET_TYPES[suffix])
+
+        def me(self, room):
+            query = parse_qs(urlsplit(self.path).query)
+            seat, claim = room.claim_for_token(query.get("token", [""])[0])
+            if claim is None:
+                raise Reject(401, "unknown claim token")
+            data = {"seat": seat, "mode": claim["mode"], "name": claim["name"],
+                    "wallet": claim["wallet"]}
+            if claim["mode"] == "play":
+                data["observation"] = room.observe_for(seat)
+            else:
+                data["coaching"] = room.session.coaching_status(seat)
+            return self.reply(200, data)
+
+        def stream(self, room):
+            error = self.gate_error()
+            if error is not None:
+                return self.reply(*error)
+            last = self.headers.get("Last-Event-ID", "")
+            resume = int(last) if last.isascii() and last.isdigit() and len(last) < 10 else 0
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            try:
+                self.wfile.write(b"retry: 3000\n\n")
+                self.send_event("meta", room.source.meta())
+                seq = 0
+                for item in room.source.events():
+                    if item is None:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        continue
+                    hand_id, event = item
+                    seq += 1
+                    if seq <= resume:
+                        continue
+                    self.send_event("hand-event",
+                                    {"seq": seq, "hand_id": hand_id, "event": event}, seq)
+                self.send_event("end", {"events": seq})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except RuntimeError as error:
+                try:
+                    self.send_event("feed-error", {"error": str(error)})
+                except OSError:
+                    pass
+
+        def send_event(self, name, data, event_id=None):
+            chunk = "" if event_id is None else f"id: {event_id}\n"
+            chunk += f"event: {name}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+            self.wfile.write(chunk.encode())
+            self.wfile.flush()
+
+        def do_POST(self):
+            try:
+                path = urlsplit(self.path).path
+                error = self.gate_error()
+                if error is not None:
+                    return self.reply(*error)
+                body = self.read_body()
+                if not isinstance(body, dict):
+                    raise Reject(400, "expected a JSON object")
+                if path == "/tables":
+                    return self.reply(200, {"table": lobby.spawn_table()})
+                parts = [p for p in path.split("/") if p]
+                if len(parts) == 3 and parts[0] == "tables":
+                    room = self.room(int(parts[1]) if parts[1].isdigit() else -1)
+                    route = parts[2]
+                    if route == "spectator-chat":
+                        return self.reply(200, room.post_spectator_chat(
+                            body.get("name"), body.get("text")))
+                    if route == "claim":
+                        return self.reply(200, room.claim(
+                            body.get("seat"), body.get("mode"),
+                            body.get("name"), body.get("wallet")))
+                    token = body.get("token")
+                    if route == "release":
+                        return self.reply(200, room.release(token))
+                    if route == "action":
+                        amount = body.get("amount")
+                        return self.reply(200, room.act_for(
+                            token, body.get("action"),
+                            amount if type(amount) is int else None))
+                    if route == "table-chat":
+                        return self.reply(200, room.post_table_chat(token, body.get("text")))
+                    if route == "coach":
+                        return self.reply(200, room.post_coaching(token, body.get("text")))
+                return self.reply(404, {"error": "unknown route"})
+            except Reject as error:
+                return self.reply(error.status, {"error": str(error)})
+
+        def refuse(self):
+            self.reply(405, {"error": "method not allowed"})
+
+        do_PUT = do_PATCH = do_DELETE = refuse
+
+    return LobbyHandler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8479)
+    parser.add_argument("--state-dir", type=Path, required=True,
+                        help="new or existing lobby state directory (seat files, audit record)")
+    parser.add_argument("--seats", type=int, default=6)
+    parser.add_argument("--hands", type=int, default=200, help="hands per table")
+    parser.add_argument("--seconds", type=float, default=5.0, help="decision clock per action")
+    parser.add_argument("--tables", type=int, default=1, help="tables open at launch")
+    args = parser.parse_args()
+
+    lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
+                  seconds=args.seconds, bots=True)
+    for _ in range(args.tables - 1):
+        lobby.spawn_table()
+    server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))
+    print(f"Lobby on http://{args.host}:{server.server_port}/ ({len(lobby.rooms)} table(s), "
+          f"bot-filled, claims open)", flush=True)
+    try:
+        server.serve_forever(poll_interval=0.1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

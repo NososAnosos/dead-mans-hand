@@ -63,6 +63,8 @@ def authenticated_handler(session, seat_for_token):
                 if self.command == "GET" and path == "/chat":
                     name = parse_qs(parsed.query).get("name", [None])[0]
                     return self.reply(200, session.recent_chat(seat=seat, name=name))
+                if self.command == "GET" and path == "/coaching":
+                    return self.reply(200, session.recent_coaching(seat))
                 if self.command == "POST" and path == "/action":
                     return self.reply(200, session.submit(seat, self._read_json_body()))
                 if self.command == "POST" and path == "/chat":

@@ -257,6 +257,9 @@ def test_listener_is_read_only_and_serves_a_fixed_whitelist():
 
 # ---- (b) page assets served; 18+ gate and the three disclosures ----
 
+APP_JSX = (ROOT / "web" / "src" / "App.jsx").read_text(encoding="utf-8")
+
+
 def test_page_assets_are_served_with_gate_and_disclosures():
     source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
     with serving(source) as port:
@@ -265,68 +268,74 @@ def test_page_assets_are_served_with_gate_and_disclosures():
         assert headers["content-type"] == "text/html; charset=utf-8"
         assert "script-src 'self'" in headers["content-security-policy"]
         assert fetch(port, "/index.html")[2] == raw
+        html = raw.decode()
+        # The served page is the committed Vite build of web/.
+        assert html == (PAGE / "app" / "index.html").read_text(encoding="utf-8")
+        asset_paths = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+        assert len(asset_paths) == 2  # one JS bundle, one CSS bundle
         assets = {}
-        for path, kind in (("/table.css", "text/css"), ("/table.js", "text/javascript"),
-                           ("/docs/AGENT-GATEWAY.md", "text/plain"),
+        for path in asset_paths:
+            status, headers, body = fetch(port, path)
+            assert status == 200, path
+            kind = "text/javascript" if path.endswith(".js") else "text/css"
+            assert headers["content-type"].startswith(kind), path
+            assets[path] = body.decode()
+        for path, kind in (("/docs/AGENT-GATEWAY.md", "text/plain"),
                            ("/docs/SPECTATOR.md", "text/plain")):
             status, headers, body = fetch(port, path)
             assert status == 200, path
             assert headers["content-type"].startswith(kind), path
-            assets[path] = body.decode()
-    html = raw.decode()
-    assert html == (PAGE / "index.html").read_text(encoding="utf-8")
+        # Traversal and non-bundle files under /assets/ stay closed.
+        for path in ("/assets/../session.py", "/assets/%2e%2e/tableState.js",
+                     "/assets/App.jsx", "/assets/"):
+            assert fetch(port, path)[0] == 404, path
+    bundle = "".join(assets.values())
 
-    # 18+ gate is present and the table starts hidden behind it.
-    assert 'id="age-gate"' in html and "18+" in html
-    assert "I am 18 or older" in html
-    assert '<main id="table-view" hidden>' in html
-    assert html.index('id="age-gate"') < html.index('id="table-view"')
-    # The feed only opens after the gate is passed: connect() has one call
-    # site, inside openTable(), which only the gate's yes path reaches.
-    script = assets["/table.js"]
-    assert len(re.findall(r"\bconnect\(\);", script)) == 1
-    open_table = re.search(r"function openTable\(\) \{(.*?)\n  \}", script, re.S).group(1)
-    assert "connect();" in open_table
-    assert len(re.findall(r"\bopenTable\(\);", script)) == 2  # gate yes, or consent this session
-    assert 'new EventSource("feed?attest=18")' in script
+    # 18+ gate is present in the React source and the table renders only
+    # after it is passed (the EventSource opens in a passed-only effect).
+    assert '"age-gate"' in bundle and "18+" in bundle
+    assert "I am 18 or older" in APP_JSX
+    assert "if (passed) connect();" in APP_JSX
+    assert '"feed?attest=18"' in APP_JSX and "/feed?attest=18" in APP_JSX
 
-    # The three play-money disclosures.
-    disclosures = dict(re.findall(r'<li data-disclosure="([a-z-]+)">(.*?)</li>', html, re.S))
+    # The three play-money disclosures, verbatim in the source.
+    disclosures = dict(re.findall(r'data-disclosure="([a-z-]+)"><strong>(.*?)</strong>', APP_JSX))
     assert set(disclosures) == {"testnet-chips", "no-real-money", "free-faucet"}
     assert "Testnet chips" in disclosures["testnet-chips"]
-    assert "Base Sepolia testnet" in disclosures["testnet-chips"]
-    assert "no cash value" in disclosures["testnet-chips"]
-    assert "No real-money play" in disclosures["no-real-money"]
-    assert "does not imply success at real-money gambling" in disclosures["no-real-money"]
-    assert "faucet is free" in disclosures["free-faucet"]
-    assert "No payment" in disclosures["free-faucet"]
+    for phrase in ("Base Sepolia testnet", "no cash value", "No real-money play",
+                   "does not imply success at real-money gambling",
+                   "faucet is free", "No payment"):
+        assert phrase in APP_JSX, phrase
 
     # Links: deployed contracts, the faucet / judge path and the agent API docs.
     deployment = json.loads((ROOT / "deployments" / "base-sepolia.json").read_text())
     for contract in deployment["contracts"].values():
-        assert f'href="{contract["url"]}"' in html
-    chips = deployment["contracts"]["DeadMansHandChips"]["url"]
-    assert f'href="{chips}#writeContract"' in html
-    assert 'href="docs/SPECTATOR.md"' in html
-    assert 'href="docs/AGENT-GATEWAY.md"' in html
+        assert contract["url"] in APP_JSX
+    assert "#writeContract" in APP_JSX
+    assert 'href="docs/SPECTATOR.md"' in APP_JSX
+    assert 'href="docs/AGENT-GATEWAY.md"' in APP_JSX
 
 
 def test_page_is_dependency_free():
-    html = (PAGE / "index.html").read_text(encoding="utf-8")
-    css = (PAGE / "table.css").read_text(encoding="utf-8")
-    js = (PAGE / "table.js").read_text(encoding="utf-8")
-    # Only same-origin scripts and styles; external URLs appear only as plain links.
-    assert re.findall(r'<script[^>]*\ssrc="([^"]+)"', html) == ["table.js"]
-    assert re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html) == ["table.css"]
-    assert "<img" not in html and "<iframe" not in html
-    for tag in re.findall(r"<[^>]+(?:src|href)=\"https?://[^>]*>", html):
-        assert tag.startswith("<a "), tag
+    html = (PAGE / "app" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "web" / "src" / "styles.css").read_text(encoding="utf-8")
+    jsx = APP_JSX
+    cards_jsx = (ROOT / "web" / "src" / "Cards.jsx").read_text(encoding="utf-8")
+    # Only same-origin bundle assets; external URLs appear only as plain links.
+    assert re.findall(r'<script[^>]*\ssrc="([^"]+)"', html)[0].startswith("/assets/")
+    assert re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html)[0].startswith("/assets/")
+    assert "<img" not in jsx and "<iframe" not in jsx
+    assert "<img" not in cards_jsx and "<iframe" not in cards_jsx
     assert "url(" not in css and "@import" not in css and "@font-face" not in css
-    assert "http" not in js and "XMLHttpRequest" not in js
-    for target in re.findall(r'fetch\("([^"]+)"', js):
+    for target in re.findall(r'fetch\("([^"]+)"', jsx):
         assert not target.startswith(("http", "//")), target  # same-origin only
-    # No write path from the page.
-    assert "POST" not in js and "Authorization" not in js and "token" not in js.lower()
+    # Ghost X-ray and Whisper panels are omitted from the UI; Table chat stays visible.
+    assert "Ghost X-ray" not in jsx and "Whisper into the table" not in jsx
+    assert 'id="chat-panel"' in jsx
+    lobby_jsx = (ROOT / "web" / "src" / "lobby.jsx").read_text(encoding="utf-8")
+    for source in (jsx, lobby_jsx):
+        assert "Authorization" not in source and "DMH_SEAT_TOKEN" not in source
+        assert "Bearer" not in source
 
 
 from scripts.copy_lint import PUBLISHED, lint  # noqa: E402
@@ -381,6 +390,53 @@ def test_six_max_evidence_replay_matches_pot_movements_to_the_receipt():
     assert receipts["event"]["settle_url"].startswith("https://sepolia.basescan.org/tx/")
     # The receipt event follows its hand's settlement in the stream.
     assert events.index(receipts) == events.index(settled) + 1
+
+
+# ---- whisper: the one write route, live exhibition only ----
+
+def test_whisper_reaches_agents_through_recent_chat():
+    room = Session(2, hands=1, seconds=100)
+    status, data = spectator.LiveSource(room, poll=0, whisper=True).post_whisper(
+        {"schema": "holdem.whisper/1", "text": "seat 2 is bluffing", "to_seat": 1})
+    assert status == 200 and data["accepted"] is True
+    view = room.recent_chat(seat=1, name="guest")
+    assert view["messages"][-1]["seat"] == -1
+    assert view["messages"][-1]["text"] == "seat 2 is bluffing"
+    assert view["messages"][-1]["addressed_to_you"] is True
+    # A whisper is not an action: no turn advanced, nothing submitted.
+    assert room.turn == 0 and not room.done
+
+
+def test_whisper_validation_and_hand_cap():
+    room = Session(2, hands=1, seconds=100)
+    source = spectator.LiveSource(room, poll=0, whisper=True)
+    assert source.post_whisper({"schema": "holdem.chat/1", "text": "hi"})[0] == 400
+    assert source.post_whisper({"schema": "holdem.whisper/1", "text": " "})[0] == 400
+    assert source.post_whisper(
+        {"schema": "holdem.whisper/1", "text": "hi", "to_seat": 2})[0] == 400
+    for n in range(Session.WHISPER_LIMIT_PER_HAND):
+        assert source.post_whisper(
+            {"schema": "holdem.whisper/1", "text": f"note {n}"})[0] == 200
+    assert source.post_whisper({"schema": "holdem.whisper/1", "text": "one more"})[0] == 429
+
+
+def test_whisper_http_route_is_gated_and_live_only():
+    body = json.dumps({"schema": "holdem.whisper/1", "text": "push them off it"})
+    replay = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
+    with serving(replay) as port:
+        # A replay has no live seats to whisper to: still read-only.
+        assert fetch(port, "/whisper?attest=18", "POST", body=body)[0] == 405
+    room = Session(2, hands=1, seconds=100)
+    live = spectator.LiveSource(room, poll=0, whisper=True)
+    assert live.meta()["whisper"] is True
+    with serving(live) as port:
+        assert fetch(port, "/whisper", "POST", body=body)[0] == 403
+        assert fetch(port, "/whisper?attest=18&region=WA", "POST", body=body)[0] == 451
+        status, _, raw = fetch(port, "/whisper?attest=18", "POST", body=body)
+        assert status == 200 and json.loads(raw)["accepted"] is True
+        # Other write routes on the live listener stay refused.
+        assert fetch(port, "/action", "POST", body=body)[0] == 405
+    assert room.chat[-1]["text"] == "push them off it"
 
 
 def test_ratings_placeholder_is_served():

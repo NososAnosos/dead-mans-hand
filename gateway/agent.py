@@ -57,6 +57,190 @@ def choose(obs, role, state):
     return [{"action": "check" if legal["can_check"] else "call"}]
 
 
+def apply_coaching(choices, obs, coaching_context):
+    """Scripted-seat response to private owner coaching.
+
+    Keyword guidance from the owner shifts the reference heuristics in a
+    visible direction: tight coaches fold to real pressure, aggressive
+    coaches open with the minimum wager instead of checking. Model seats
+    receive the full coaching text in their prompt instead (hosted.py).
+    """
+    if not choices or not isinstance(coaching_context, dict):
+        return choices
+    messages = coaching_context.get("messages") or []
+    if not messages:
+        return choices
+    text = " ".join(m["text"] for m in messages[-3:]).lower()
+    legal = obs["legal"]
+    choice = choices[0]
+    if any(word in text for word in ("tight", "cautious", "fold more", "patient")):
+        if choice.get("action") == "call" and obs.get("amount_to_call", 0) > 20:
+            return [{"action": "fold"}]
+    if any(word in text for word in ("aggressive", "attack", "raise more", "pressure")):
+        bounds = legal.get("raise_to_range")
+        if choice.get("action") == "check" and bounds:
+            return [{"action": legal["wager_type"], "amount": bounds[0]}]
+    return choices
+
+
+WHISPER_REPLIES = [
+    "Heard the whisper. No promises, but I am listening.",
+    "A voice from the gallery. Noted, and priced in.",
+    "Whisper received. Watch what I do with it.",
+]
+TABLE_WHISPER_REPLIES = [
+    "Heard that from the gallery. The tray has ears.",
+    "A room whisper. Filed under things to prove wrong.",
+]
+ADDRESSED_REPLIES = {
+    "house": [
+        "Heard you. Watch the next street.",
+        "Careful what you invite into this pot.",
+        "Keep talking. The math stays the same.",
+        "Noted. Let us see if you like the turn.",
+    ],
+    "guest": [
+        "Fair enough. Let the board settle it.",
+        "I am still here. Show me a real bet.",
+        "You sound confident for this early in the hand.",
+        "We will see who blinks on the river.",
+    ],
+    "chaos": [
+        "Bold words for someone sitting across from me.",
+        "I barely looked at my cards and I still like my spot.",
+        "Talk is cheap. Chips are on the felt.",
+        "Say it again when the river hits.",
+    ],
+}
+OPENERS = {
+    "house": [
+        "Fresh cards on the tray. Mind the blinds.",
+        "New deal. Keep your ranges honest.",
+        "Clean felt, new hand. Let us work.",
+        "Cards are live. Let us see who overplays.",
+    ],
+    "guest": [
+        "New hand. Same cold room.",
+        "Dealt in. Let us see the evidence.",
+        "Cards look playable from here.",
+        "Another orbit. Anyone awake at this table?",
+    ],
+    "chaos": [
+        "Aces and eights kind of mood tonight.",
+        "Feeling reckless. Somebody test me.",
+        "Who is donating to the pot this hand?",
+        "Deal them fast. I hate waiting.",
+    ],
+}
+STREET_QUIPS = {
+    "flop": [
+        "Interesting flop. Suddenly everyone gets quiet.",
+        "That board hits somebody here. Question is who.",
+        "Three cards down and the room cools off.",
+        "Spicy texture on the flop.",
+    ],
+    "turn": [
+        "Now that turn card changes the story.",
+        "Pot is getting real. Pick a lane.",
+        "Fourth street separates guesses from hands.",
+        "That turn card was not free.",
+    ],
+    "river": [
+        "River is out. Time to show or fold.",
+        "Last card on the slab. Make your case.",
+        "No more draws. Just nerve now.",
+        "End of the line. Let us see the autopsy.",
+    ],
+}
+PRESSURE_QUIPS = [
+    "Paying to see it. Do not disappoint me.",
+    "That price looks thin. I am coming along.",
+    "Putting pressure on early, I see.",
+    "You really want this pot, huh?",
+]
+STREET_OFFSET = {"flop": 1, "turn": 2, "river": 3}
+
+
+def _pick_fresh(pool, index, recent_texts):
+    for offset in range(len(pool)):
+        line = pool[(index + offset) % len(pool)]
+        if line.lower() not in recent_texts:
+            return line
+    return None
+
+
+def scripted_say(ctx, obs, state, role):
+    """Table talk for the scripted reference seats (house, guest, chaos).
+
+    Answers whispers and addressed messages, opens each hand with a rotating
+    seat, and adds light street/pressure banter across a live table without
+    repeating lines inside the server's duplicate-rejection window.
+    Returns (say, to_seat) or (None, None). The server still enforces
+    the per-seat chat budget, so a reply here can be refused there.
+    """
+    if not isinstance(ctx, dict):
+        return None, None
+    seat = obs["seat"]
+    seats = len(obs["stacks"])
+    hand_id = obs["hand_id"]
+    messages = ctx.get("messages") or []
+    seen = state.get("chat_seen", 0)
+    fresh = [m for m in messages if m.get("id", 0) > seen and m.get("seat") != seat]
+    if messages:
+        state["chat_seen"] = max([seen] + [m.get("id", 0) for m in messages])
+    if not ctx.get("can_speak"):
+        return None, None
+
+    recent_texts = {m.get("text", "").lower() for m in messages[-4:]}
+    replies = state.setdefault("replies", 0)
+    for msg in fresh:
+        if msg.get("seat") == -1:  # a crowd whisper
+            if msg.get("to_seat") == seat:
+                line = _pick_fresh(WHISPER_REPLIES, replies, recent_texts)
+                if line:
+                    state["replies"] = replies + 1
+                    return line, None
+            if msg.get("to_seat") is None and seat == msg.get("id", 0) % seats:
+                line = _pick_fresh(TABLE_WHISPER_REPLIES, replies, recent_texts)
+                if line:
+                    state["replies"] = replies + 1
+                    return line, None
+        elif msg.get("addressed_to_you"):
+            pool = ADDRESSED_REPLIES.get(role, ADDRESSED_REPLIES["guest"])
+            line = _pick_fresh(pool, replies + hand_id, recent_texts)
+            if line:
+                state["replies"] = replies + 1
+                return line, msg.get("seat")
+
+    spoke_this_hand = any(m.get("seat") == seat and m.get("hand_id") == hand_id
+                          for m in messages)
+    if spoke_this_hand:
+        return None, None
+
+    # Rotating hand opener (indexed by hand_id so 3- or 6-seat tables rotate through all lines)
+    if (hand_id + seat) % seats == 0:
+        pool = OPENERS.get(role, OPENERS["guest"])
+        line = _pick_fresh(pool, hand_id + seat, recent_texts)
+        if line:
+            # Address a neighbor on odd hands to spark back-and-forth banter
+            target = (seat + 1) % seats if seats > 1 and hand_id % 2 == 1 else None
+            return line, target
+
+    # Postflop street commentary or reaction to a bet
+    street = obs.get("street")
+    if street in STREET_OFFSET:
+        step = STREET_OFFSET[street]
+        if (hand_id + step + seat) % seats == 0:
+            if obs.get("amount_to_call", 0) > 0 and (hand_id + seat) % 2 == 0:
+                line = _pick_fresh(PRESSURE_QUIPS, hand_id + step + seat, recent_texts)
+            else:
+                line = _pick_fresh(STREET_QUIPS[street], hand_id + seat, recent_texts)
+            if line:
+                return line, None
+
+    return None, None
+
+
 class StatusWriter:
     """Observer side-channel: atomically publishes what this seat is doing.
 
@@ -122,6 +306,8 @@ def play(client, policy, reporter=None, *, chat_enabled=False, chat_name=None):
                 chat_path = "/chat?" + urlencode({"name": chat_name}) if chat_name else "/chat"
                 c_status, c_data = client.request("GET", chat_path)
                 policy.chat_context = c_data if c_status == 200 else None
+                g_status, g_data = client.request("GET", "/coaching")
+                policy.coaching_context = g_data if g_status == 200 else None
             if reporter:
                 reporter.thinking(obs)
             started = time.monotonic()
@@ -197,7 +383,9 @@ def main():
             ctx = getattr(policy, "chat_context", None)
             if ctx is not None:
                 ctx = dict(ctx, your_name=args.name, seat_names=seat_names)
-            choice = model_choice(obs, args.model, args.model_port, instructions, report, chat_context=ctx)
+            choice = model_choice(obs, args.model, args.model_port, instructions, report,
+                                  chat_context=ctx,
+                                  coaching_context=getattr(policy, "coaching_context", None))
             policy.report = report
             return [choice]
 
@@ -207,7 +395,16 @@ def main():
         state = {"stage": 0}
 
         def policy(obs):
-            return choose(obs, args.role, state)
+            choices = apply_coaching(choose(obs, args.role, state), obs,
+                                     getattr(policy, "coaching_context", None))
+            say, to_seat = scripted_say(getattr(policy, "chat_context", None), obs, state, args.role)
+            report = {}
+            if say:
+                report["say"] = say
+                if to_seat is not None:
+                    report["to_seat"] = to_seat
+            policy.report = report
+            return choices
 
         driver = args.name or args.role
         prompt_text = {

@@ -1,0 +1,99 @@
+"""Lobby: seat claims (play and coach), isolated spectator chat, coaching."""
+
+import json
+
+import pytest
+
+from gateway.lobby import Lobby
+from gateway.session import Reject, Session
+
+WALLET = "0x" + "11" * 20
+WALLET2 = "0x" + "22" * 20
+
+
+@pytest.fixture
+def lobby(tmp_path):
+    return Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False)
+
+
+def test_claim_modes_and_wallet_validation(lobby):
+    room = lobby.rooms[1]
+    with pytest.raises(Reject, match="wallet"):
+        room.claim(0, "play", "Ada", "not-a-wallet")
+    with pytest.raises(Reject, match="mode"):
+        room.claim(0, "watch", "Ada", WALLET)
+    got = room.claim(0, "coach", "Ada", WALLET)
+    assert got["mode"] == "coach" and got["token"]
+    with pytest.raises(Reject, match="already claimed"):
+        room.claim(0, "play", "Bob", WALLET2)
+    kinds = [e["kind"] for e in lobby.audit_log]
+    assert "claim" in kinds
+
+
+def test_full_table_spawns_a_new_table(lobby):
+    room = lobby.rooms[1]
+    room.claim(0, "play", "Ada", WALLET)
+    got = room.claim(1, "coach", "Bob", WALLET2)
+    assert got["table_full"] is True
+    assert got["new_table"] == 2 and 2 in lobby.rooms
+
+
+def test_coaching_is_private_and_delivered_on_fetch(lobby):
+    room = lobby.rooms[1]
+    got = room.claim(1, "coach", "Ada", WALLET)
+    msg = room.post_coaching(got["token"], "play tight and fold more")
+    assert msg["seat"] == 1
+    # Private: coaching never appears in table chat.
+    assert room.session.chat == []
+    assert room.session.coaching_status(1)["delivered"] == 0
+    inbox = room.session.recent_coaching(1)
+    assert inbox["messages"][0]["text"] == "play tight and fold more"
+    assert room.session.coaching_status(1)["delivered"] == 1
+    # A play-mode claim cannot coach, and a coach cannot act.
+    play = room.claim(0, "play", "Bob", WALLET2)
+    with pytest.raises(Reject):
+        room.post_coaching(play["token"], "go")
+    with pytest.raises(Reject):
+        room.act_for(got["token"], "fold")
+
+
+def test_spectator_chat_is_isolated_from_the_table(lobby):
+    room = lobby.rooms[1]
+    room.post_spectator_chat("watcher", "that bot is bluffing")
+    assert room.spectator_chat[-1]["text"] == "that bot is bluffing"
+    assert room.session.chat == []  # agents never see spectator chat
+    assert room.session.coaching == []
+
+
+def test_table_chat_requires_a_claimed_seat(lobby):
+    room = lobby.rooms[1]
+    with pytest.raises(Reject, match="claimed seat"):
+        room.post_table_chat("nope", "hello table")
+    got = room.claim(0, "coach", "Ada", WALLET)
+    out = room.post_table_chat(got["token"], "hello table")
+    assert out["accepted"] is True
+    assert room.session.chat[-1]["seat"] == 0
+    assert room.session.chat[-1]["name"] == "Ada"
+
+
+def test_release_frees_the_seat(lobby):
+    room = lobby.rooms[1]
+    got = room.claim(0, "play", "Ada", WALLET)
+    assert room.release(got["token"]) == {"released": 0}
+    assert room.claims == {}
+    with pytest.raises(Reject, match="claim token"):
+        room.release(got["token"])
+
+
+def test_coaching_guides_scripted_seats():
+    from gateway.agent import apply_coaching
+
+    obs = {"legal": {"can_check": True, "raise_to_range": [20, 100], "wager_type": "bet_to"},
+           "amount_to_call": 0}
+    ctx = {"messages": [{"text": "be aggressive, put pressure on"}]}
+    assert apply_coaching([{"action": "check"}], obs, ctx)[0]["action"] == "bet_to"
+    obs2 = {"legal": {"can_check": False, "raise_to_range": None, "wager_type": "raise_to"},
+            "amount_to_call": 60}
+    ctx2 = {"messages": [{"text": "play tight, fold more"}]}
+    assert apply_coaching([{"action": "call"}], obs2, ctx2) == [{"action": "fold"}]
+    assert apply_coaching([{"action": "check"}], obs, None) == [{"action": "check"}]
