@@ -1,0 +1,300 @@
+{
+  "schema": "dmh.eval-report/1",
+  "ruleset_version": "dmh-rules/1",
+  "format": "hu-duplicate",
+  "blinds": [
+    5,
+    10
+  ],
+  "starting_stack": 1000,
+  "preregistration": {
+    "seed": 20261126,
+    "duplicate_pairs": 200,
+    "hands_per_matchup": 400,
+    "deals_sha256": "2dd0a603da432eb7ca0be5166809765b7475f6f2631943657dee50ac08eecc25",
+    "lbr_duplicate_pairs": 80,
+    "lbr_deals_sha256": "f1b3e5b42f00fd95b30ef3bc34cace726d635366998a29b68df95e7f511a929e"
+  },
+  "agents": [
+    "blueprint",
+    "house",
+    "guest",
+    "tight"
+  ],
+  "payoff_matrix_mbb_hand": [
+    [
+      0.0,
+      5312.5,
+      6560.0,
+      -4300.75
+    ],
+    [
+      -5312.5,
+      0.0,
+      0.0,
+      -2710.0
+    ],
+    [
+      -6560.0,
+      -0.0,
+      0.0,
+      -1555.0
+    ],
+    [
+      4300.75,
+      2710.0,
+      1555.0,
+      0.0
+    ]
+  ],
+  "entries": [
+    {
+      "agent_id": "tight",
+      "label": "Tight-aggressive baseline",
+      "agent_type": "heuristic",
+      "elo": 2071.5,
+      "nash_avg_mbb_hand": 60.99,
+      "nash_weight": 0.9812,
+      "lbr_lower_bound_mbb_hand": 331.25,
+      "lbr_ci95_mbb_hand": 5080.81
+    },
+    {
+      "agent_id": "guest",
+      "label": "Guest reference (check-call)",
+      "agent_type": "heuristic",
+      "elo": 1138.9,
+      "nash_avg_mbb_hand": -1590.32,
+      "nash_weight": 0.0048,
+      "lbr_lower_bound_mbb_hand": 9281.25,
+      "lbr_ci95_mbb_hand": 4910.13
+    },
+    {
+      "agent_id": "house",
+      "label": "House reference (heuristic)",
+      "agent_type": "heuristic",
+      "elo": 1138.3,
+      "nash_avg_mbb_hand": -2711.38,
+      "nash_weight": 0.0042,
+      "lbr_lower_bound_mbb_hand": 9187.5,
+      "lbr_ci95_mbb_hand": 4860.53
+    },
+    {
+      "agent_id": "blueprint",
+      "label": "House blueprint (MCCFR)",
+      "agent_type": "solver_blueprint",
+      "elo": 1651.2,
+      "nash_avg_mbb_hand": -4166.65,
+      "nash_weight": 0.0098,
+      "lbr_lower_bound_mbb_hand": 6812.5,
+      "lbr_ci95_mbb_hand": 7016.05
+    }
+  ],
+  "headline_matchup": {
+    "agent_a": "blueprint",
+    "agent_b": "guest",
+    "duplicate_pairs": 200,
+    "hands_played": 400,
+    "raw": {
+      "mean_mbb_hand": 6560.0,
+      "ci95_mbb_hand": 4850.95,
+      "mean_bb_100": 656.0,
+      "ci95_bb_100": 485.1,
+      "std_mbb_hand": 35001.44
+    },
+    "aivat": {
+      "available": true,
+      "folds": 5,
+      "mean_mbb_hand": 4310.34,
+      "ci95_mbb_hand": 5602.08,
+      "mean_bb_100": 431.03,
+      "ci95_bb_100": 560.21,
+      "variance_reduction_pct": -33.4
+    },
+    "ci_excludes_zero": true
+  },
+  "matchups": [
+    {
+      "agent_a": "blueprint",
+      "agent_b": "house",
+      "duplicate_pairs": 200,
+      "hands_played": 400,
+      "raw": {
+        "mean_mbb_hand": 5312.5,
+        "ci95_mbb_hand": 4552.13,
+        "mean_bb_100": 531.25,
+        "ci95_bb_100": 455.21,
+        "std_mbb_hand": 32845.31
+      },
+      "aivat": {
+        "available": true,
+        "folds": 5,
+        "mean_mbb_hand": 4684.37,
+        "ci95_mbb_hand": 5203.81,
+        "mean_bb_100": 468.44,
+        "ci95_bb_100": 520.38,
+        "variance_reduction_pct": -30.7
+      },
+      "ci_excludes_zero": true
+    },
+    {
+      "agent_a": "blueprint",
+      "agent_b": "guest",
+      "duplicate_pairs": 200,
+      "hands_played": 400,
+      "raw": {
+        "mean_mbb_hand": 6560.0,
+        "ci95_mbb_hand": 4850.95,
+        "mean_bb_100": 656.0,
+        "ci95_bb_100": 485.1,
+        "std_mbb_hand": 35001.44
+      },
+      "aivat": {
+        "available": true,
+        "folds": 5,
+        "mean_mbb_hand": 4310.34,
+        "ci95_mbb_hand": 5602.08,
+        "mean_bb_100": 431.03,
+        "ci95_bb_100": 560.21,
+        "variance_reduction_pct": -33.4
+      },
+      "ci_excludes_zero": true
+    },
+    {
+      "agent_a": "blueprint",
+      "agent_b": "tight",
+      "duplicate_pairs": 200,
+      "hands_played": 400,
+      "raw": {
+        "mean_mbb_hand": -4300.75,
+        "ci95_mbb_hand": 4782.22,
+        "mean_bb_100": -430.07,
+        "ci95_bb_100": 478.22,
+        "std_mbb_hand": 34505.49
+      },
+      "aivat": {
+        "available": true,
+        "folds": 5,
+        "mean_mbb_hand": -4917.18,
+        "ci95_mbb_hand": 5186.57,
+        "mean_bb_100": -491.72,
+        "ci95_bb_100": 518.66,
+        "variance_reduction_pct": -17.6
+      },
+      "ci_excludes_zero": false
+    },
+    {
+      "agent_a": "house",
+      "agent_b": "guest",
+      "duplicate_pairs": 200,
+      "hands_played": 400,
+      "raw": {
+        "mean_mbb_hand": 0.0,
+        "ci95_mbb_hand": 0.0,
+        "mean_bb_100": 0.0,
+        "ci95_bb_100": 0.0,
+        "std_mbb_hand": 0.0
+      },
+      "aivat": {
+        "available": false
+      },
+      "ci_excludes_zero": false
+    },
+    {
+      "agent_a": "house",
+      "agent_b": "tight",
+      "duplicate_pairs": 200,
+      "hands_played": 400,
+      "raw": {
+        "mean_mbb_hand": -2710.0,
+        "ci95_mbb_hand": 521.1,
+        "mean_bb_100": -271.0,
+        "ci95_bb_100": 52.11,
+        "std_mbb_hand": 3759.95
+      },
+      "aivat": {
+        "available": false
+      },
+      "ci_excludes_zero": true
+    },
+    {
+      "agent_a": "guest",
+      "agent_b": "tight",
+      "duplicate_pairs": 200,
+      "hands_played": 400,
+      "raw": {
+        "mean_mbb_hand": -1555.0,
+        "ci95_mbb_hand": 330.39,
+        "mean_bb_100": -155.5,
+        "ci95_bb_100": 33.04,
+        "std_mbb_hand": 2383.88
+      },
+      "aivat": {
+        "available": false
+      },
+      "ci_excludes_zero": true
+    }
+  ],
+  "lbr_audits": {
+    "blueprint": {
+      "defender": "blueprint",
+      "duplicate_pairs": 80,
+      "hands_played": 160,
+      "off_tree_pot_fractions": [
+        0.5,
+        0.75,
+        1.5,
+        2.0
+      ],
+      "lbr_lower_bound_mbb_hand": 6812.5,
+      "lbr_ci95_mbb_hand": 7016.05,
+      "lbr_lower_bound_bb_100": 681.25,
+      "note": "Lower bound on exploitability only (never full exploitability); includes off-tree bet sizes."
+    },
+    "house": {
+      "defender": "house",
+      "duplicate_pairs": 80,
+      "hands_played": 160,
+      "off_tree_pot_fractions": [
+        0.5,
+        0.75,
+        1.5,
+        2.0
+      ],
+      "lbr_lower_bound_mbb_hand": 9187.5,
+      "lbr_ci95_mbb_hand": 4860.53,
+      "lbr_lower_bound_bb_100": 918.75,
+      "note": "Lower bound on exploitability only (never full exploitability); includes off-tree bet sizes."
+    },
+    "guest": {
+      "defender": "guest",
+      "duplicate_pairs": 80,
+      "hands_played": 160,
+      "off_tree_pot_fractions": [
+        0.5,
+        0.75,
+        1.5,
+        2.0
+      ],
+      "lbr_lower_bound_mbb_hand": 9281.25,
+      "lbr_ci95_mbb_hand": 4910.13,
+      "lbr_lower_bound_bb_100": 928.12,
+      "note": "Lower bound on exploitability only (never full exploitability); includes off-tree bet sizes."
+    },
+    "tight": {
+      "defender": "tight",
+      "duplicate_pairs": 80,
+      "hands_played": 160,
+      "off_tree_pot_fractions": [
+        0.5,
+        0.75,
+        1.5,
+        2.0
+      ],
+      "lbr_lower_bound_mbb_hand": 331.25,
+      "lbr_ci95_mbb_hand": 5080.81,
+      "lbr_lower_bound_bb_100": 33.12,
+      "note": "Lower bound on exploitability only (never full exploitability); includes off-tree bet sizes."
+    }
+  },
+  "sample_size_note": "Preregistered duplicate evaluation: N=200 mirrored deals (400 HU hands per pair, seed 20261126, deals SHA-256 2dd0a603da43), plus LBR lower-bound audit on 80 mirrored deals (160 hands, off-tree pot sizes 0.5x/0.75x/1.5x/2.0x and all-in). Head-to-head margins alone can hide large holes (ACPC 2016 / LBR caution: always-folding loses 750 mbb/hand). Never claim one agent beats another unless the 95% confidence interval excludes 0; LBR is a lower bound on exploitability, never full exploitability."
+}

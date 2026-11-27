@@ -628,6 +628,48 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .addr { font-family: var(--mono); font-size: 11px; }
 .fineprint, .ratings-body { font-family: var(--mono); font-size: 12px; color: var(--bone-dim); }
 
+/* ---- Phase 6 measurement ledger ---- */
+
+.ratings-ledger { display: flex; flex-direction: column; gap: 12px; }
+.ratings-table-wrap { overflow-x: auto; }
+.ratings-table {
+  width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px;
+}
+.ratings-table th, .ratings-table td {
+  text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line);
+}
+.ratings-table th {
+  color: var(--formalin); font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+  background: rgba(16, 21, 20, 0.55);
+}
+.ratings-table td { color: var(--bone); }
+.type-pill {
+  font-size: 10px; border: 1px solid var(--line); padding: 1px 6px;
+  color: var(--bone-dim); background: var(--steel);
+}
+.num-good { color: var(--formalin-bright); }
+.num-bad { color: #ea9e97; }
+.num-warn { color: var(--amber); }
+.num-dim { color: var(--bone-dim); opacity: 0.5; }
+.headline-box {
+  border: 1px solid rgba(127, 181, 166, 0.34); background: rgba(16, 21, 20, 0.6);
+  padding: 10px 12px;
+}
+.headline-title {
+  font-size: 11px; letter-spacing: 1.4px; color: var(--formalin); margin-bottom: 6px;
+}
+.headline-metrics {
+  display: flex; flex-wrap: wrap; gap: 16px; color: var(--bone); font-size: 12px;
+}
+.matrix-details summary {
+  cursor: pointer; color: var(--formalin); font-size: 12px; padding: 4px 0;
+}
+.matrix-table { margin-top: 8px; }
+.ratings-caution {
+  margin: 0; font-size: 11px; line-height: 1.5; color: var(--bone-dim);
+  border-left: 2px solid var(--amber-dim); padding-left: 10px;
+}
+
 /* ---- lobby, claims, play, coaching, gallery ---- */
 
 .lobby-bar { margin-bottom: 14px; }

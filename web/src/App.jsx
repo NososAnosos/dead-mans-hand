@@ -419,12 +419,114 @@ export default function App() {
       )}
 
       <section className="ratings panel-wide" aria-labelledby="ratings-title">
-        <h2 id="ratings-title">Ratings - the measurement ledger</h2>
+        <div className="panel-head">
+          <h2 id="ratings-title">Ratings - the measurement ledger</h2>
+          {ratings && ratings.status === "published" && (
+            <span className="count-pill">
+              {ratings.format} | {ratings.duplicate_pairs} mirrored deals
+            </span>
+          )}
+        </div>
         <div id="ratings-body" className="ratings-body">
           {!ratings ? "Loading."
-            : ratings.entries && ratings.entries.length
-              ? ratings.entries.map((e, i) => <div key={i}>{JSON.stringify(e)}</div>)
-              : (ratings.note || "Ratings pending.")}
+            : ratings.entries && ratings.entries.length > 0 ? (
+              <div className="ratings-ledger">
+                <div className="ratings-table-wrap">
+                  <table className="ratings-table">
+                    <thead>
+                      <tr>
+                        <th>Agent</th>
+                        <th>Type</th>
+                        <th>Scalar Elo</th>
+                        <th>Nash Avg (mbb/h)</th>
+                        <th>Nash Support</th>
+                        <th>LBR Lower Bound (mbb/h)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ratings.entries.map((e) => (
+                        <tr key={e.agent_id}>
+                          <td><strong>{e.label || e.agent_id}</strong></td>
+                          <td><span className="type-pill">{e.agent_type}</span></td>
+                          <td>{Number(e.elo).toFixed(1)}</td>
+                          <td className={e.nash_avg_mbb_hand >= 0 ? "num-good" : "num-bad"}>
+                            {e.nash_avg_mbb_hand >= 0 ? "+" : ""}{Number(e.nash_avg_mbb_hand).toFixed(1)}
+                          </td>
+                          <td>{(Number(e.nash_weight) * 100).toFixed(1)}%</td>
+                          <td className={e.lbr_lower_bound_mbb_hand > 750 ? "num-bad" : "num-warn"}>
+                            {e.lbr_lower_bound_mbb_hand >= 0 ? "+" : ""}{Number(e.lbr_lower_bound_mbb_hand).toFixed(1)}
+                            {" +/- "}{Number(e.lbr_ci95_mbb_hand).toFixed(1)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {ratings.headline_matchup && (
+                  <div className="headline-box">
+                    <div className="headline-title">
+                      HEADLINE HU DUPLICATE: {ratings.headline_matchup.agent_a} vs {ratings.headline_matchup.agent_b} ({ratings.headline_matchup.hands_played} hands)
+                    </div>
+                    <div className="headline-metrics">
+                      <span>
+                        Raw:{" "}
+                        <b>
+                          {ratings.headline_matchup.raw.mean_mbb_hand >= 0 ? "+" : ""}
+                          {ratings.headline_matchup.raw.mean_mbb_hand.toFixed(1)} +/- {ratings.headline_matchup.raw.ci95_mbb_hand.toFixed(1)} mbb/h
+                        </b>
+                        {" "}({ratings.headline_matchup.raw.mean_bb_100 >= 0 ? "+" : ""}
+                        {ratings.headline_matchup.raw.mean_bb_100.toFixed(1)} bb/100)
+                      </span>
+                      {ratings.headline_matchup.aivat && ratings.headline_matchup.aivat.available && (
+                        <span>
+                          AIVAT ({ratings.headline_matchup.aivat.folds}-fold):{" "}
+                          <b>
+                            {ratings.headline_matchup.aivat.mean_mbb_hand >= 0 ? "+" : ""}
+                            {ratings.headline_matchup.aivat.mean_mbb_hand.toFixed(1)} +/- {ratings.headline_matchup.aivat.ci95_mbb_hand.toFixed(1)} mbb/h
+                          </b>
+                        </span>
+                      )}
+                      <span>
+                        95% CI excludes 0:{" "}
+                        <b>{ratings.headline_matchup.ci_excludes_zero ? "yes" : "no (inconclusive)"}</b>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {ratings.payoff_matrix && ratings.payoff_matrix.agents && (
+                  <details className="matrix-details">
+                    <summary>Payoff matrix ({ratings.payoff_matrix.units}, row vs column)</summary>
+                    <div className="ratings-table-wrap">
+                      <table className="ratings-table matrix-table">
+                        <thead>
+                          <tr>
+                            <th>Row vs Col</th>
+                            {ratings.payoff_matrix.agents.map((a) => <th key={a}>{a}</th>)}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {ratings.payoff_matrix.agents.map((rowAgent, rIdx) => (
+                            <tr key={rowAgent}>
+                              <td><strong>{rowAgent}</strong></td>
+                              {ratings.payoff_matrix.values[rIdx].map((val, cIdx) => (
+                                <td key={cIdx} className={rIdx === cIdx ? "num-dim" : val > 0 ? "num-good" : val < 0 ? "num-bad" : ""}>
+                                  {rIdx === cIdx ? "-" : `${val >= 0 ? "+" : ""}${Number(val).toFixed(1)}`}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+
+                {ratings.note && <p className="ratings-caution">{ratings.note}</p>}
+              </div>
+            )
+            : (ratings.note || "Ratings pending.")}
         </div>
       </section>
 

@@ -100,6 +100,17 @@ The spectator (docs/SPECTATOR.md) is a read-only page plus one server-sent event
 
 Exit criterion status: a cold visitor passes the gate, watches six agents play with pot movements matched to the on-chain escrow receipt, and reaches the API docs and faucet without paying; the copy lint finds none of the banned phrases. `tests/test_spectator.py` covers each clause. Remaining: the public deployment itself (edge hosting is an operational step for Kristopher) and live receipt matching once a public funded table runs.
 
+## Phase 6 evaluation harness
+
+Implemented in [evaluation/harness.py](../evaluation/harness.py) and [scripts/run_evaluation.py](../scripts/run_evaluation.py), tested in [tests/test_evaluation.py](../tests/test_evaluation.py).
+
+- **Preregistered mirrored deals:** `N=200` duplicate pairs (400 HU hands per matchup, seed `20261126`, deterministic SHA-256 deal digest) across a 4-agent pool (`blueprint`, `house`, `guest`, `tight`).
+- **AIVAT-style variance reduction:** 5-fold cross-fitted control-variate estimator applied whenever an agent logs action distributions (`blueprint`), reported alongside raw duplicate CIs in mbb/hand and bb/100.
+- **LBR audit:** off-tree pot sizes (`0.5x`, `0.75x`, `1.5x`, `2.0x` pot and `all_in`) on 80 mirrored deals (160 hands) per defender, explicitly reported as a lower bound on exploitability.
+- **Three published numbers:** scalar Elo, clone-invariant Nash-averaging score + support weight (with full payoff matrix preserved), and LBR lower bound, published to [spectator/ratings.json](../spectator/ratings.json) and rendered in the spectator Ratings ledger.
+- **Honesty result:** the 2,000-iteration pipeline-proof `blueprint` beats `guest` (`+6560.0 +/- 4850.9 mbb/h`, 95% CI excludes 0), yet loses to `tight` in Nash averaging and shows a large LBR lower bound (`+6812.5 mbb/h`), illustrating why all three numbers are published together and why deeper solver training is needed before making strength claims.
+- **Artifacts:** [docs/fixtures/phase-6-eval-report.json](fixtures/phase-6-eval-report.json), [spectator/ratings.json](../spectator/ratings.json). Reproduction: `.venv/bin/python -m scripts.run_evaluation --deals 200 --lbr-deals 80`.
+
 ## Subsequent phases
 
 | Phase | First integration | Exit evidence and handoff |

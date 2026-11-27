@@ -439,7 +439,7 @@ def test_whisper_http_route_is_gated_and_live_only():
     assert room.chat[-1]["text"] == "push them off it"
 
 
-def test_ratings_placeholder_is_served():
+def test_ratings_ledger_is_served():
     source = spectator.ReplaySource(GUEST_FIXTURE, interval=0, settle_pause=0)
     with serving(source) as port:
         status, headers, raw = fetch(port, "/ratings.json")
@@ -447,7 +447,11 @@ def test_ratings_placeholder_is_served():
     assert headers["content-type"] == "application/json"
     data = json.loads(raw)
     assert data["schema"] == "dmh.ratings/1"
-    assert data["status"] == "pending" and data["entries"] == []
+    assert data["status"] == "published"
+    assert len(data["entries"]) >= 2
+    for entry in data["entries"]:
+        assert {"agent_id", "elo", "nash_avg_mbb_hand", "nash_weight", "lbr_lower_bound_mbb_hand"} <= set(entry)
+    assert "payoff_matrix" in data and "headline_matchup" in data
 
 
 def test_omniscient_live_source_streams_hole_cards_and_whitelisted_status(tmp_path):
