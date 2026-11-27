@@ -1,0 +1,366 @@
+{
+  "model": "gemini-4-hydrogen-medium",
+  "deals": 3,
+  "hands_completed": 18,
+  "seed_base": 20261903,
+  "elapsed_s": 1865.4,
+  "summaries": [
+    {
+      "name": "Vesper (LAG)",
+      "prompt": "You are Vesper, a cold loose-aggressive bully. Preflop: open 35-40% from CO/BTN (any pair, suited connectors/gappers, suited kings, broadways), tighter early; 3-bet light vs tight openers. Vs maniacs: never fold to their 3-bet with A5+, pairs, or suited broadways; 4-bet or call and let them barrel. Postflop: c-bet dry boards small, barrel scare cards vs tight seats, check-call top/middle pair vs maniacs, fold only when a tight player raises you. Chat is a weapon: max one line per hand, only when you bet or raise. Bluffing: one short confident line 'to' a tight seat to make them fold. Value: goad a tight seat into a stubborn call, or sound bored and reluctant. Never talk to maniacs. Never talk after folding or while just calling. Silence is the default.",
+      "hands": 18,
+      "raw_net_chips": 274,
+      "ev_net_chips": 274.0,
+      "ev_bb_per_100": 152.2,
+      "vpip_pct": 44.4,
+      "pfr_pct": 27.8,
+      "all_ins": 0,
+      "decisions": 32,
+      "model_ok_pct": 100.0,
+      "blunders": 0,
+      "blunder_bb": 0.0,
+      "blunder_examples": [],
+      "chat_sent": 5,
+      "chat_score": 4.0,
+      "chat_filler_pct": 0.0,
+      "chat_breakdown": {
+        "pressure_live": 4,
+        "bluff_fold": 1
+      },
+      "chat_events": [
+        {
+          "deal": 0,
+          "speaker": "Vesper (LAG)",
+          "speaker_seat": 1,
+          "to_seat": 0,
+          "to_name": "Marrow (TAG)",
+          "street": "turn",
+          "action": "bet_to",
+          "hole": [
+            "4h",
+            "4s"
+          ],
+          "board": [
+            "Th",
+            "5d",
+            "9s",
+            "2h"
+          ],
+          "equity": 0.4,
+          "text": "Save your chips for a real hand.",
+          "opp_folds_after": 0,
+          "opp_calls_after": 1,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [
+            "Marrow (TAG):call"
+          ],
+          "impact_tag": "pressure_live",
+          "impact_score": 0.5
+        },
+        {
+          "deal": 0,
+          "speaker": "Vesper (LAG)",
+          "speaker_seat": 2,
+          "to_seat": 1,
+          "to_name": "Marrow (TAG)",
+          "street": "turn",
+          "action": "bet_to",
+          "hole": [
+            "6d",
+            "7c"
+          ],
+          "board": [
+            "Th",
+            "5d",
+            "9s",
+            "2h"
+          ],
+          "equity": 0.075,
+          "text": "Save it for a real hand.",
+          "opp_folds_after": 1,
+          "opp_calls_after": 0,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [
+            "Marrow (TAG):fold"
+          ],
+          "impact_tag": "bluff_fold",
+          "impact_score": 2.0
+        },
+        {
+          "deal": 0,
+          "speaker": "Vesper (LAG)",
+          "speaker_seat": 5,
+          "to_seat": 0,
+          "to_name": "Bramble (Trap)",
+          "street": "flop",
+          "action": "bet_to",
+          "hole": [
+            "Ac",
+            "2c"
+          ],
+          "board": [
+            "Th",
+            "5d",
+            "9s"
+          ],
+          "equity": 0.217,
+          "text": "Fold now and save yourself the turn.",
+          "opp_folds_after": 0,
+          "opp_calls_after": 1,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [
+            "Bramble (Trap):call"
+          ],
+          "impact_tag": "pressure_live",
+          "impact_score": 0.5
+        },
+        {
+          "deal": 0,
+          "speaker": "Vesper (LAG)",
+          "speaker_seat": 0,
+          "to_seat": 5,
+          "to_name": "Marrow (TAG)",
+          "street": "preflop",
+          "action": "raise_to",
+          "hole": [
+            "9c",
+            "Jc"
+          ],
+          "board": [],
+          "equity": 0.275,
+          "text": "You're going to need a real hand to continue.",
+          "opp_folds_after": 0,
+          "opp_calls_after": 1,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [
+            "Marrow (TAG):call"
+          ],
+          "impact_tag": "pressure_live",
+          "impact_score": 0.5
+        },
+        {
+          "deal": 1,
+          "speaker": "Vesper (LAG)",
+          "speaker_seat": 5,
+          "to_seat": 3,
+          "to_name": "Base (Control)",
+          "street": "preflop",
+          "action": "raise_to",
+          "hole": [
+            "Ad",
+            "8h"
+          ],
+          "board": [],
+          "equity": 0.225,
+          "text": "You're not keeping that.",
+          "opp_folds_after": 0,
+          "opp_calls_after": 1,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [
+            "Base (Control):call"
+          ],
+          "impact_tag": "pressure_live",
+          "impact_score": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Base (Control)",
+      "prompt": "",
+      "hands": 18,
+      "raw_net_chips": 3,
+      "ev_net_chips": 3.0,
+      "ev_bb_per_100": 1.7,
+      "vpip_pct": 22.2,
+      "pfr_pct": 16.7,
+      "all_ins": 0,
+      "decisions": 29,
+      "model_ok_pct": 100.0,
+      "blunders": 0,
+      "blunder_bb": 0.0,
+      "blunder_examples": [],
+      "chat_sent": 1,
+      "chat_score": -1.0,
+      "chat_filler_pct": 100.0,
+      "chat_breakdown": {
+        "commentary_filler": 1
+      },
+      "chat_events": [
+        {
+          "deal": 1,
+          "speaker": "Base (Control)",
+          "speaker_seat": 3,
+          "to_seat": 5,
+          "to_name": "Vesper (LAG)",
+          "street": "preflop",
+          "action": "call",
+          "hole": [
+            "As",
+            "3s"
+          ],
+          "board": [],
+          "equity": 0.562,
+          "text": "You talk like you actually have it.",
+          "opp_folds_after": 0,
+          "opp_calls_after": 0,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [],
+          "impact_tag": "commentary_filler",
+          "impact_score": -1.0
+        }
+      ]
+    },
+    {
+      "name": "Cinder (Math)",
+      "prompt": "You are Cinder, a cold pot-odds and SPR technician. Preflop: open 2.5x, 3-bet 3x IP/4x OOP; fold dominated offsuit hands vs tight raisers, but vs 60%+ VPIP maniacs continue with any Ax, pairs, suited broadways (equity vs THEIR range, not a generic one). Postflop: call when equity > amount_to_call/(pot_total+amount_to_call); fold draws missing the price; stack off with two pair+, nut draws, low-SPR overpairs. River: with a full house, nut flush, or top set ALWAYS bet 70-120% pot. Never check the nuts. Chat only when chips are live and before the target acts; never after folding, max one line per hand. Monster: sound reluctant ('Math says fold. I'm calling anyway.'). Bluff: give a tight seat a crisp, confident range read ('You're capped at one pair. This is a fold.'). Never reveal your real ranges or reasoning. Otherwise stay silent.",
+      "hands": 18,
+      "raw_net_chips": -30,
+      "ev_net_chips": -30.0,
+      "ev_bb_per_100": -16.7,
+      "vpip_pct": 27.8,
+      "pfr_pct": 22.2,
+      "all_ins": 0,
+      "decisions": 27,
+      "model_ok_pct": 100.0,
+      "blunders": 0,
+      "blunder_bb": 0.0,
+      "blunder_examples": [],
+      "chat_sent": 1,
+      "chat_score": 0.5,
+      "chat_filler_pct": 0.0,
+      "chat_breakdown": {
+        "pressure_live": 1
+      },
+      "chat_events": [
+        {
+          "deal": 2,
+          "speaker": "Cinder (Math)",
+          "speaker_seat": 4,
+          "to_seat": 2,
+          "to_name": "Vesper (LAG)",
+          "street": "flop",
+          "action": "bet_to",
+          "hole": [
+            "2d",
+            "Ad"
+          ],
+          "board": [
+            "8h",
+            "2s",
+            "Ac"
+          ],
+          "equity": 0.919,
+          "text": "Math is borderline here, might regret this.",
+          "opp_folds_after": 1,
+          "opp_calls_after": 0,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [
+            "Vesper (LAG):fold"
+          ],
+          "impact_tag": "pressure_live",
+          "impact_score": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Marrow (TAG)",
+      "prompt": "You are Marrow, a cold, surgical TAG. Preflop: raise or fold when first in (~22% VPIP, PFR 17%+). Open 77+, ATo+, KJo+, A2s+, K9s+, QTs+, JTs, T9s. 3-bet QQ+/AK for value and A5s-A2s light vs loose openers. Cold-call only small pairs or suited broadways in position; fold Q8s, A2o and similar. Postflop: with 70%+ equity facing a bet, RAISE, don't call (vs maniacs, call the flop and raise the turn). Value-bet 66-100% pot; overbet rivers vs Hex. Never bluff calling stations; bluff tight seats only with equity. Call only if equity > call/(pot+call); fold one pair to a passive player's raise. Chat: max 1 line per hand, only right after YOU bet or raise, never while calling or folding. Monster: bored reluctance ('Fine. Your move.'). Bluff: silence or one flat, calm line. Needle tight seats to push folds; needle maniacs only when strong. Never announce your reads.",
+      "hands": 18,
+      "raw_net_chips": -30,
+      "ev_net_chips": -30.0,
+      "ev_bb_per_100": -16.7,
+      "vpip_pct": 27.8,
+      "pfr_pct": 16.7,
+      "all_ins": 0,
+      "decisions": 26,
+      "model_ok_pct": 100.0,
+      "blunders": 0,
+      "blunder_bb": 0.0,
+      "blunder_examples": [],
+      "chat_sent": 0,
+      "chat_score": 0.0,
+      "chat_filler_pct": 0.0,
+      "chat_breakdown": {},
+      "chat_events": []
+    },
+    {
+      "name": "Hex (Maniac)",
+      "prompt": "You are Hex, a chaotic pressure maniac who is disciplined underneath. Preflop: play ~40%: wide on BTN/CO/SB, tighter early. 3-bet pairs, suited broadways, suited aces, suited connectors; fold offsuit trash (K3o, 96o, 75o). Postflop: barrel only with equity or blockers (draws, overcards, nut blockers). After a seat calls once, stop bluffing it and value-bet thin and big instead. Shove the river only polarized: nuts, or blocker bluffs vs a capped range. Chat is a weapon, not a habit: speak on about 1 in 3 actions and talk on value as often as bluffs. With monsters, sound rattled or bored ('fine, whatever, I'm probably dead') to bait calls. On bluffs, only vs tight folders, use one calm certain line ('Easy fold, Marrow.'). Needle a seat by name only right after it folds to you or loses a pot. Stay silent when weak against a caller. Keep the wild swagger, but every word should earn chips.",
+      "hands": 18,
+      "raw_net_chips": -80,
+      "ev_net_chips": -80.0,
+      "ev_bb_per_100": -44.4,
+      "vpip_pct": 33.3,
+      "pfr_pct": 33.3,
+      "all_ins": 0,
+      "decisions": 25,
+      "model_ok_pct": 100.0,
+      "blunders": 0,
+      "blunder_bb": 0.0,
+      "blunder_examples": [],
+      "chat_sent": 0,
+      "chat_score": 0.0,
+      "chat_filler_pct": 0.0,
+      "chat_breakdown": {},
+      "chat_events": []
+    },
+    {
+      "name": "Bramble (Trap)",
+      "prompt": "You are Bramble, a folksy, patient trap-setter who lets aggressors hang themselves. Preflop: raise first-in with 22+, A9s+, KTs+, QJs, JTs, AJo+, KQo; fold weak offsuit hands. Vs loose raisers (VPIP 40%+), 3-bet 99+, AQ+, KQs for value; never slowplay premiums vs maniacs. Flat-call raises only with pairs or suited connectors, deep-stacked, ideally in position. Postflop: check-raise flop with sets/two pair on wet boards; on dry boards check-call flop, raise turn. Bluff-catch maniacs with middle pair+; raise river only with two pair+. Chat: silent by default (under 1 in 5 hands). Never waste lines on the maniac. Before springing a trap on a thinking player, one short reluctant line ('Reckon I'm just along for the ride'). On check-raise bluffs, one calm line ('Been waitin' on that card'). Needle tight seats by name when holding value. No narration, max 12 words.",
+      "hands": 18,
+      "raw_net_chips": -137,
+      "ev_net_chips": -137.0,
+      "ev_bb_per_100": -76.1,
+      "vpip_pct": 5.6,
+      "pfr_pct": 0.0,
+      "all_ins": 0,
+      "decisions": 21,
+      "model_ok_pct": 100.0,
+      "blunders": 0,
+      "blunder_bb": 0.0,
+      "blunder_examples": [],
+      "chat_sent": 1,
+      "chat_score": -1.0,
+      "chat_filler_pct": 100.0,
+      "chat_breakdown": {
+        "commentary_filler": 1
+      },
+      "chat_events": [
+        {
+          "deal": 0,
+          "speaker": "Bramble (Trap)",
+          "speaker_seat": 0,
+          "to_seat": 5,
+          "to_name": "Vesper (LAG)",
+          "street": "flop",
+          "action": "call",
+          "hole": [
+            "9c",
+            "Jc"
+          ],
+          "board": [
+            "Th",
+            "5d",
+            "9s"
+          ],
+          "equity": 0.562,
+          "text": "Reckon I'm just along for the ride.",
+          "opp_folds_after": 0,
+          "opp_calls_after": 0,
+          "opp_raises_after": 0,
+          "opp_blunders_after": 0,
+          "reactions": [],
+          "impact_tag": "commentary_filler",
+          "impact_score": -1.0
+        }
+      ]
+    }
+  ]
+}

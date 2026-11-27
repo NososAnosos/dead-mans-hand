@@ -45,14 +45,17 @@ def _bare_json(text):
 
 _CHAT_INSTRUCTIONS = (
     "\nReturn ONE JSON object matching one legal_menu entry, optionally adding "
-    "\"say\" (one short table-talk line under 120 chars, or null to stay silent) "
-    "and \"to\" (optional integer seat index 0..5 if directly addressing a seat)."
-    "\nTable chat rules: stay silent (\"say\": null) on most turns (~70%+). "
-    "Speak ONLY if chat_state.can_speak is true AND either (a) someone directly "
-    "addressed or baited you (addressed_to_you: true), or (b) you are making a "
-    "notable play (raise, all-in, tough call, needle) in character. Never output "
-    "small-talk filler (\"nice hand\", \"good luck\"), never repeat recent lines, "
-    "and never reveal your exact hole cards truthfully (bluffing is allowed)."
+    "\"say\" (one sharp tactical line under 120 chars, or null to stay silent) "
+    "and \"to\" (optional integer seat index 0..5 to target a specific opponent)."
+    "\nTactical chat rules: table chat is a WEAPON, never running commentary. "
+    "NEVER narrate the board, pot size, or your own action, and NEVER output filler "
+    "(\"nice hand\", \"interesting flop\", \"let us see\"). "
+    "Stay silent (\"say\": null) on routine checks/folds (~70% of turns). "
+    "Speak ONLY if chat_state.can_speak is true AND you have a concrete goal: "
+    "(1) sell strength to induce a fold when bluffing, "
+    "(2) project hesitation or weakness (reverse tell) to induce a call/raise when holding value, or "
+    "(3) needle/bait a specific seat (\"to\": seat) that addressed you or is playing tight/tilted. "
+    "Never repeat recent lines and never reveal your true hole cards (deception is encouraged)."
 )
 
 
