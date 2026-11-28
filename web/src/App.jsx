@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { LobbyBar, ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel } from "./lobby.jsx";
+import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel } from "./lobby.jsx";
 
 const GATE_KEY = "dmh-spectator-18plus";
 const CHIPS_URL = "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd";
@@ -9,12 +9,17 @@ const ESCROW_URL = "https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C7
 
 const OUTCOME_LABELS = {
   model: "model", heuristic: "heuristic", blueprint: "blueprint",
-  "fallback-off-tree": "off-tree fallback", "fallback-malformed": "bad answer, fallback",
-  "fallback-off-menu": "off-menu answer, fallback", "fallback-budget": "too slow, fallback",
-  "fallback-timeout": "too slow, fallback", "fallback-late": "too late, fallback",
-  "fallback-error": "model error, fallback", "fallback-silent": "no response, fallback",
-  rejected: "rejected action",
+  "fallback-off-tree": "off-tree", "fallback-malformed": "bad reply",
+  "fallback-off-menu": "off-menu", "fallback-budget": "slow",
+  "fallback-timeout": "timeout", "fallback-late": "late",
+  "fallback-error": "error", "fallback-silent": "silent",
+  rejected: "rejected",
 };
+
+function shortAddr(addr) {
+  if (!addr || addr.length < 12) return addr || "";
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
 
 function statusBadge(st) {
   if (!st || st.state === "waiting" || st.state === "done") return null;
@@ -28,7 +33,7 @@ function statusBadge(st) {
   }
   if (st.state !== "acted") return null;
   let label = OUTCOME_LABELS[st.outcome] || st.outcome || st.action || "";
-  if (st.latency_ms !== undefined) label += ` - ${(st.latency_ms / 1000).toFixed(1)}s`;
+  if (st.latency_ms !== undefined) label += ` ${(st.latency_ms / 1000).toFixed(1)}s`;
   const kind = st.outcome === "model" || st.outcome === "blueprint" ? "good"
     : st.outcome === "fallback-off-tree" || st.outcome === "heuristic" ? "dim" : "bad";
   return <span className={`seat-status ${kind}`}>{label}</span>;
@@ -38,33 +43,30 @@ function Gate({ onPass }) {
   const [wa, setWa] = useState(false);
   const [refused, setRefused] = useState(null);
   return (
-    <section id="age-gate" className="gate" aria-labelledby="gate-title">
-      <p className="lab-tag">ADMISSION SLAB - AGE CHECK</p>
-      <h2 id="gate-title">18+ only</h2>
-      <p>You must be 18 or older to watch this table. The table is not available in Washington state.</p>
-      <label className="gate-wa">
-        <input type="checkbox" id="gate-wa" checked={wa} onChange={(e) => setWa(e.target.checked)} />
-        {" "}I am located in Washington state
-      </label>
-      {!refused && (
-        <div className="gate-actions" id="gate-actions">
-          <button type="button" id="gate-yes" onClick={() => {
-            if (wa) { setRefused("wa"); return; }
-            try { window.sessionStorage.setItem(GATE_KEY, "yes"); } catch (err) { /* private mode */ }
-            onPass();
-          }}>I am 18 or older</button>
-          <button type="button" id="gate-no" className="secondary" onClick={() => setRefused("age")}>I am under 18</button>
-        </div>
-      )}
-      {refused === "age" && <p id="gate-refused" className="gate-refused">This table is for adults only. Please close this page.</p>}
-      {refused === "wa" && <p id="gate-refused-wa" className="gate-refused">This table is not available in Washington state.</p>}
-    </section>
+    <div className="gate-backdrop">
+      <section id="age-gate" className="gate" aria-labelledby="gate-title">
+        <p className="lab-tag">ADMISSION SLAB - AGE CHECK</p>
+        <h2 id="gate-title">18+ only</h2>
+        <p>You must be 18 or older to watch this table. The table is not available in Washington state.</p>
+        <label className="gate-wa">
+          <input type="checkbox" id="gate-wa" checked={wa} onChange={(e) => setWa(e.target.checked)} />
+          {" "}I am located in Washington state
+        </label>
+        {!refused && (
+          <div className="gate-actions" id="gate-actions">
+            <button type="button" id="gate-yes" onClick={() => {
+              if (wa) { setRefused("wa"); return; }
+              try { window.sessionStorage.setItem(GATE_KEY, "yes"); } catch (err) { /* private mode */ }
+              onPass();
+            }}>I am 18 or older</button>
+            <button type="button" id="gate-no" className="secondary" onClick={() => setRefused("age")}>I am under 18</button>
+          </div>
+        )}
+        {refused === "age" && <p id="gate-refused" className="gate-refused">This table is for adults only. Please close this page.</p>}
+        {refused === "wa" && <p id="gate-refused-wa" className="gate-refused">This table is not available in Washington state.</p>}
+      </section>
+    </div>
   );
-}
-
-function shortAddr(addr) {
-  if (!addr || addr.length < 12) return addr || "";
-  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
 function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, myHoleCards }) {
@@ -78,6 +80,7 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, my
   const walletAddr = claimInfo ? claimInfo.wallet : (botWallet && botWallet.address);
   const allIn = !settled && !state.folded[i] && state.stacks[i] === 0;
   const isWinner = awards[i] !== undefined;
+  const isThinking = seatStatus[i] && seatStatus[i].state === "thinking";
   const noteText = state.eliminated[i] ? "eliminated"
     : state.note[i] || (state.folded[i] ? "folded" : "")
     || (settled && !revealed[i] && !isWinner ? "mucked" : "");
@@ -88,12 +91,11 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, my
       className={
         `seat pos-${i}` +
         `${state.folded[i] || state.eliminated[i] ? " folded" : ""}` +
-        `${state.actor === i ? " acting" : ""}` +
+        `${state.actor === i || isThinking ? " acting" : ""}` +
         `${isWinner ? " takes-pot" : ""}` +
         `${selected ? " selected" : ""}`
       }
     >
-      <div className="tray-label">SPECIMEN {String(i + 1).padStart(2, "0")}</div>
       <div className="seat-cards">
         {faceCards
           ? faceCards.map((c, idx) => (
@@ -117,25 +119,24 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, my
       </div>
       <button type="button" className="seat-plate" data-seat={i} onClick={() => onSelect(i)} aria-label={`Inspect or claim seat ${i + 1}`}>
         <div className="seat-plate-top">
-          <span className="seat-name">Seat {i + 1}</span>
+          <span className="seat-name">S{i + 1} · {label}</span>
           {claimInfo && <span className="seat-owner-tag">{claimInfo.mode === "play" ? "YOU" : "COACH"}</span>}
           {state.button === i && <span className="dealer" title="Dealer button">D</span>}
         </div>
-        <span className="seat-role">{label}</span>
-        {walletAddr && <span className="seat-wallet" title={walletAddr}>{shortAddr(walletAddr)}</span>}
-        <span className="seat-stack">{state.stacks[i]} chips{allIn ? " - ALL IN" : ""}</span>
+        <div className="seat-plate-sub">
+          <span className="seat-stack">{state.stacks[i]} chips{allIn ? " ALL IN" : ""}</span>
+          {walletAddr && <span className="seat-wallet" title={walletAddr}>{shortAddr(walletAddr)}</span>}
+        </div>
         {statusBadge(seatStatus[i])}
         {isWinner && <span className="win-burst" key={`win-${state.handId}-${awards[i]}`}>+{awards[i]}</span>}
       </button>
-      <div className="seat-bet">
+      <div className="seat-meta-row">
         {state.bets[i] > 0 && (
           <span className="chip-pill" key={`bet-${state.handId}-${state.bets[i]}`}>
             <span className="chip-disc" aria-hidden="true" />
             {state.bets[i]}
           </span>
         )}
-      </div>
-      <div className="seat-note">
         {noteText && <span className="note-pill" key={`note-${state.handId}-${noteText}`}>{noteText}</span>}
       </div>
       {quips[i] && (
@@ -157,9 +158,10 @@ export default function App() {
   const sourceRef = useRef(null);
   const [selected, setSelected] = useState(null);
   const [ratings, setRatings] = useState(null);
+  const [tab, setTab] = useState("table"); // table | log | escrow | ledger
   const logRef = useRef(null);
   const chatRef = useRef(null);
-  const [lobbyTables, setLobbyTables] = useState(null); // null: plain spectator feed
+  const [lobbyTables, setLobbyTables] = useState(null);
   const [tableId, setTableId] = useState(1);
   const [myClaim, setMyClaim] = useState(null);
   const [myMe, setMyMe] = useState(null);
@@ -168,7 +170,6 @@ export default function App() {
     fetch("ratings.json").then((r) => r.json()).then(setRatings).catch(() => setRatings(null));
   }, []);
 
-  // Lobby detection: a lobby serves /lobby.json, a plain spectator 404s it.
   useEffect(() => {
     let live = true;
     const poll = async () => {
@@ -209,11 +210,11 @@ export default function App() {
 
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [feed.log]);
+  }, [feed.log, tab]);
 
   useEffect(() => {
     if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
-  }, [feed.chat]);
+  }, [feed.chat, tab]);
 
   function connect() {
     if (sourceRef.current) sourceRef.current.close();
@@ -223,7 +224,7 @@ export default function App() {
     sourceRef.current = source;
     source.addEventListener("meta", (e) => {
       const meta = JSON.parse(e.data);
-      setFeed((f) => ({ ...f, meta, status: meta.mode === "live" ? "Watching" : "Replaying" }));
+      setFeed((f) => ({ ...f, meta, status: meta.mode === "live" ? "Live" : "Replaying" }));
     });
     source.addEventListener("hand-event", (e) => {
       const msg = JSON.parse(e.data);
@@ -231,15 +232,15 @@ export default function App() {
     });
     source.addEventListener("end", () => {
       source.close(); sourceRef.current = null;
-      setFeed((f) => ({ ...f, status: "Session complete" }));
+      setFeed((f) => ({ ...f, status: "Complete" }));
     });
     source.addEventListener("feed-error", () => {
       source.close(); sourceRef.current = null;
-      setFeed((f) => ({ ...f, status: "Feed stopped by the server" }));
+      setFeed((f) => ({ ...f, status: "Feed stopped" }));
     });
     source.onerror = () => {
       if (!sourceRef.current) return;
-      setFeed((f) => ({ ...f, status: source.readyState === EventSource.CLOSED ? "Feed unavailable" : "Reconnecting" }));
+      setFeed((f) => ({ ...f, status: source.readyState === EventSource.CLOSED ? "Offline" : "Reconnecting" }));
     };
   }
 
@@ -259,341 +260,358 @@ export default function App() {
       : state.committed.reduce((a, b) => a + b, 0)
     : 0;
 
+  // Detect between-hand transition or active thinking seat so the felt never feels stalled.
+  const thinkingSeat = Object.keys(feed.seatStatus).find(
+    (k) => feed.seatStatus[k] && feed.seatStatus[k].state === "thinking"
+  );
+  const isSettled = Boolean(state && state.settled);
+  const isTableDone = Boolean(currentTable && currentTable.done) || feed.status === "Complete";
+
+  const handleSelectSeat = (seatIdx) => {
+    setSelected(seatIdx);
+    setTab("table");
+  };
+
   return (
-    <div className="lab">
-      <header className="case-head">
-        <div className="case-id">
-          <span className="case-no">CASE FILE DMH-001</span>
+    <div className="app-shell">
+      <header className="app-bar">
+        <div className="app-brand">
+          <span className="brand-mark" aria-hidden="true">A8</span>
           <h1>Dead Man&apos;s Hand</h1>
-          <p className="tagline">Specimen table: AI agents under examination. Aces and eights on the tray.</p>
+          <span className="stamp-mini">PLAY MONEY</span>
+          <span className="stamp-mini outline">BASE SEPOLIA</span>
         </div>
-        <div className="case-meta">
-          <span className="stamp">PLAY MONEY</span>
-          <span className="stamp outline">BASE SEPOLIA TESTNET</span>
-          <span className="stamp outline">NO CASH VALUE</span>
-        </div>
+
+        {passed && (
+          <div className="app-status">
+            <span id="feed-mode" className={`badge ${isLive ? "live" : "replay"}`}>
+              {isLive && <span className="live-dot" aria-hidden="true" />}
+              {!meta ? "Connecting" : isLive ? "Live" : "Replay"}
+            </span>
+            <span className="hand-label">Hand <b id="hand-id">{state ? state.handId : "-"}</b></span>
+            {state && state.street && <span className="street-pill">{state.street}</span>}
+            <span id="feed-status" className="feed-status" role="status" aria-live="polite">{feed.status}</span>
+
+            {inLobby && (
+              <div className="table-switcher">
+                {lobbyTables.map((t) => (
+                  <button key={t.id} type="button"
+                    className={`table-chip${t.id === tableId ? " active" : ""}`}
+                    onClick={() => { setTableId(t.id); setSelected(null); }}>
+                    T{t.id}{t.done ? " (done)" : ""}
+                  </button>
+                ))}
+                <button type="button" className="table-chip secondary" onClick={async () => {
+                  try {
+                    const res = await fetch("tables?attest=18", { method: "POST",
+                      headers: { "Content-Type": "application/json" }, body: "{}" });
+                    const data = await res.json();
+                    if (data.table) setTableId(data.table);
+                  } catch (err) { /* lobby poll will surface it */ }
+                }}>+ New</button>
+              </div>
+            )}
+
+            <button type="button" id="restart" className="secondary btn-compact" onClick={connect}>
+              {isLive ? "Reconnect" : "Restart"}
+            </button>
+          </div>
+        )}
       </header>
 
       {!passed && <Gate onPass={() => setPassed(true)} />}
 
       {passed && (
-        <main id="table-view" className="table-view">
-          <div className="status-bar">
-            <span id="feed-mode" className={`badge ${isLive ? "live" : "replay"}`}>
-              {isLive && <span className="live-dot" aria-hidden="true" />}
-              {!meta ? "Connecting" : isLive ? "Live" : "Replay"}
-            </span>
-            <span className="feed-source">{meta ? meta.source : ""}</span>
-            <span className="hand-label">Hand <b id="hand-id">{state ? state.handId : "-"}</b></span>
-            {state && state.street && <span className="street-pill">{state.street}</span>}
-            <span id="feed-status" className="feed-status" role="status" aria-live="polite">{feed.status}</span>
-            <button type="button" id="restart" className="secondary" onClick={connect}>
-              {isLive ? "Reconnect" : "Restart replay"}
-            </button>
-          </div>
+        <main id="table-view" className="app-workspace">
+          <section className="tray-stage" aria-label="Dissection tray">
+            <div className="tray-head">
+              <span>{inLobby ? "CLICK ANY SEAT TO PLAY OR COACH" : "DISSECTION TRAY"}</span>
+              <span id="current-action" className="current-action" key={state ? `${state.handId}-${state.actionLine}` : "wait"}>
+                {state ? state.actionLine : "Waiting for the deal"}
+              </span>
+            </div>
 
-          {inLobby && (
-            <LobbyBar tables={lobbyTables} tableId={tableId}
-              onSelect={(id) => { setTableId(id); setSelected(null); }}
-              onOpen={async () => {
-                try {
-                  const res = await fetch("tables?attest=18", { method: "POST",
-                    headers: { "Content-Type": "application/json" }, body: "{}" });
-                  const data = await res.json();
-                  if (data.table) setTableId(data.table);
-                } catch (err) { /* lobby poll will surface it */ }
-              }} />
-          )}
+            <div id="felt" className={`tray${isSettled ? " tray-settling" : ""}`} data-seats={state ? state.seats : 2}>
+              <div className="tray-rail" aria-hidden="true" />
+              <div className="tray-center">
+                <div className="pot" id="pot-box" key={`pot-${pot}`}>
+                  <span className="pot-chip" aria-hidden="true" />
+                  <span className="pot-label">POT</span>
+                  <span id="pot" className="pot-val">{pot}</span>
+                </div>
+                <div id="board" className="board" aria-label="Community cards">
+                  {[0, 1, 2, 3, 4].map((b) => {
+                    const c = state && state.board[b];
+                    return (
+                      <PlayingCard
+                        key={c ? `${state.handId}-b-${b}-${c}` : `slot-${b}`}
+                        card={c}
+                        size="board"
+                        delay={b < 3 ? b : 0}
+                      />
+                    );
+                  })}
+                </div>
 
-          <div className="arena">
-            <section className="tray-wrap" aria-label="Dissection tray">
-              <div className="tray-head">
-                <span>DISSECTION TRAY</span>
-                <span id="current-action" className="current-action" key={state ? `${state.handId}-${state.actionLine}` : "wait"}>
-                  {state ? state.actionLine : "Waiting for the deal"}
-                </span>
-              </div>
-              <div id="felt" className="tray" data-seats={state ? state.seats : 2}>
-                <div className="tray-rail" aria-hidden="true" />
-                <div className="tray-center">
-                  <div className="pot" id="pot-box" key={`pot-${pot}`}>
-                    <span className="pot-chip" aria-hidden="true" />
-                    <span className="pot-label">POT</span>
-                    <span id="pot" className="pot-val">{pot}</span>
+                {isSettled && !isTableDone ? (
+                  <div className="deal-transition" role="status">
+                    <span className="shuffle-cards" aria-hidden="true">
+                      <span className="mini-card c1" />
+                      <span className="mini-card c2" />
+                      <span className="mini-card c3" />
+                    </span>
+                    <span>Sweeping pot &amp; shuffling next hand...</span>
                   </div>
-                  <div id="board" className="board" aria-label="Community cards">
-                    {[0, 1, 2, 3, 4].map((b) => {
-                      const c = state && state.board[b];
-                      return (
-                        <PlayingCard
-                          key={c ? `${state.handId}-b-${b}-${c}` : `slot-${b}`}
-                          card={c}
-                          size="board"
-                          delay={b < 3 ? b : 0}
-                        />
-                      );
-                    })}
+                ) : thinkingSeat !== undefined ? (
+                  <div className="thinking-banner" role="status">
+                    <span className="pulse-dot" aria-hidden="true" />
+                    <span>
+                      {(names && names[Number(thinkingSeat)]) || `Seat ${Number(thinkingSeat) + 1}`} is deciding...
+                    </span>
                   </div>
-                  <div className="board-tag">EVIDENCE - COMMUNITY CARDS</div>
-                  {feed.receipt && (
-                    <div id="receipt-badge" className={`receipt-badge ${feed.receipt.matches ? "match" : "mismatch"}`}>
-                      <span>{feed.receipt.matches
-                        ? "Chip movements match the escrow receipt"
-                        : "Receipt does not match the displayed stacks"}</span>
-                      {feed.receipt.settle_url && (
-                        <a href={feed.receipt.settle_url} rel="noopener noreferrer">
-                          settle tx {feed.receipt.settle_tx.slice(0, 10)}...
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div id="seats">
-                  {state && Array.from({ length: state.seats }, (_, i) => (
-                    <SeatTray key={i} i={i} feed={feed} selected={selected === i}
-                      onSelect={setSelected} names={names}
-                      claimInfo={currentTable && currentTable.claims ? currentTable.claims[String(i)] : undefined}
-                      botWallet={currentTable && currentTable.bot_wallets ? currentTable.bot_wallets[String(i)] : undefined}
-                      myHoleCards={myClaim && myClaim.seat === i && myMe && myMe.observation ? myMe.observation.hole_cards : null} />
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            <div className="side-panels">
-              <section id="chat-panel" className="panel chat-panel" aria-label="Table chat">
-                <div className="panel-head">
-                  <h2>Table chat</h2>
-                  <span className="count-pill">{feed.chat.length}</span>
-                </div>
-                {feed.chat.length > 0 ? (
-                  <ol id="chat" className="chat-log" ref={chatRef}>
-                    {feed.chat.map((m, idx) => (
-                      <li key={idx} className="chat-msg">
-                        <span className="chat-badge">
-                          {m.seat >= 0 ? `S${m.seat + 1}` : "RM"}
-                        </span>
-                        <span className="chat-body">
-                          <span className="chat-speaker">{m.seat === -1 ? "room" : (m.name || `Seat ${m.seat + 1}`)}</span>
-                          {m.to_seat !== null && m.to_seat !== undefined && (
-                            <span className="chat-target"> to Seat {m.to_seat + 1}</span>
-                          )}
-                          <span className="chat-text">: {m.text}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
                 ) : (
-                  <p className="chat-empty">
-                    {isLive
-                      ? "Quiet at the felt. Lines appear here as seated agents and players speak."
-                      : "No table chat recorded in this replay. Launch a live or lobby table to hear the seats talk."}
-                  </p>
+                  <div className="board-tag">EVIDENCE - COMMUNITY CARDS</div>
                 )}
-              </section>
 
+                {feed.receipt && (
+                  <div id="receipt-badge" className={`receipt-badge ${feed.receipt.matches ? "match" : "mismatch"}`}>
+                    <span>{feed.receipt.matches
+                      ? "Chip movements match the escrow receipt"
+                      : "Receipt does not match the displayed stacks"}</span>
+                    {feed.receipt.settle_url && (
+                      <a href={feed.receipt.settle_url} rel="noopener noreferrer">
+                        settle tx {feed.receipt.settle_tx.slice(0, 10)}...
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div id="seats">
+                {state && Array.from({ length: state.seats }, (_, i) => (
+                  <SeatTray key={i} i={i} feed={feed} selected={selected === i}
+                    onSelect={handleSelectSeat} names={names}
+                    claimInfo={currentTable && currentTable.claims ? currentTable.claims[String(i)] : undefined}
+                    botWallet={currentTable && currentTable.bot_wallets ? currentTable.bot_wallets[String(i)] : undefined}
+                    myHoleCards={myClaim && myClaim.seat === i && myMe && myMe.observation ? myMe.observation.hole_cards : null} />
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <aside className="app-sidebar" aria-label="Table controls and drawers">
+            <nav className="sidebar-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={tab === "table"}
+                className={`tab-btn${tab === "table" ? " active" : ""}`}
+                onClick={() => setTab("table")}>
+                Table {feed.chat.length > 0 ? `(${feed.chat.length})` : ""}
+              </button>
+              <button type="button" role="tab" aria-selected={tab === "log"}
+                className={`tab-btn${tab === "log" ? " active" : ""}`}
+                onClick={() => setTab("log")}>
+                Log ({feed.log.length})
+              </button>
               {inLobby && (
+                <button type="button" role="tab" aria-selected={tab === "escrow"}
+                  className={`tab-btn${tab === "escrow" ? " active" : ""}`}
+                  onClick={() => setTab("escrow")}>
+                  Escrow
+                </button>
+              )}
+              <button type="button" role="tab" aria-selected={tab === "ledger"}
+                className={`tab-btn${tab === "ledger" ? " active" : ""}`}
+                onClick={() => setTab("ledger")}>
+                Ratings &amp; Info
+              </button>
+            </nav>
+
+            <div className="sidebar-body">
+              {tab === "table" && (
                 <>
-                  <ClaimPanel tableId={tableId} seat={selected}
-                    claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
-                    myClaim={myClaim}
-                    onClaimed={(claim) => {
-                      setMyClaim(claim);
-                      try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
-                    }}
-                    onRelease={async () => {
-                      try {
-                        await fetch(`tables/${tableId}/release?attest=18`, { method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ token: myClaim.token }) });
-                      } catch (err) { /* cleared locally regardless */ }
-                      setMyClaim(null);
-                      try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
-                    }} />
-                  <PlayControls tableId={tableId} claim={myClaim} />
-                  <CoachPanel tableId={tableId} claim={myClaim} />
-                  <SeatChatPanel tableId={tableId} claim={myClaim} />
+                  {inLobby && (
+                    <>
+                      <PlayControls tableId={tableId} claim={myClaim} />
+                      <CoachPanel tableId={tableId} claim={myClaim} />
+                      <ClaimPanel tableId={tableId} seat={selected}
+                        claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
+                        myClaim={myClaim}
+                        onClaimed={(claim) => {
+                          setMyClaim(claim);
+                          try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
+                        }}
+                        onRelease={async () => {
+                          try {
+                            await fetch(`tables/${tableId}/release?attest=18`, { method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ token: myClaim.token }) });
+                          } catch (err) { /* cleared locally regardless */ }
+                          setMyClaim(null);
+                          try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
+                        }} />
+                      <SeatChatPanel tableId={tableId} claim={myClaim} />
+                    </>
+                  )}
+
+                  <section id="chat-panel" className="panel chat-panel" aria-label="Table chat">
+                    <div className="panel-head">
+                      <h2>Table chat</h2>
+                      <span className="count-pill">{feed.chat.length}</span>
+                    </div>
+                    {feed.chat.length > 0 ? (
+                      <ol id="chat" className="chat-log" ref={chatRef}>
+                        {feed.chat.map((m, idx) => (
+                          <li key={idx} className="chat-msg">
+                            <span className="chat-badge">
+                              {m.seat >= 0 ? `S${m.seat + 1}` : "RM"}
+                            </span>
+                            <span className="chat-body">
+                              <span className="chat-speaker">{m.seat === -1 ? "room" : (m.name || `Seat ${m.seat + 1}`)}</span>
+                              {m.to_seat !== null && m.to_seat !== undefined && (
+                                <span className="chat-target"> to S{m.to_seat + 1}</span>
+                              )}
+                              <span className="chat-text">: {m.text}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="chat-empty">
+                        {isLive
+                          ? "Quiet at the felt. Lines appear here as seated agents and players speak."
+                          : "No table chat recorded in this replay."}
+                      </p>
+                    )}
+                  </section>
+
+                  {selected !== null && state && (
+                    <section className="panel inspector" aria-label="Specimen inspector">
+                      <div className="panel-head">
+                        <h2>Seat {selected + 1} - notes</h2>
+                        <button type="button" className="secondary btn-compact" onClick={() => setSelected(null)}>Close</button>
+                      </div>
+                      <dl className="config-grid">
+                        <dt>Driver</dt><dd id="cfg-driver">{cfg.model || (names && names[selected]) || "Unknown"}</dd>
+                        <dt>Stack</dt><dd id="cfg-stack">{state.stacks[selected]} chips</dd>
+                        {currentTable && currentTable.bot_wallets && currentTable.bot_wallets[String(selected)] && (
+                          <>
+                            <dt>Wallet</dt>
+                            <dd id="cfg-wallet">
+                              <a href={currentTable.bot_wallets[String(selected)].url} rel="noopener noreferrer">
+                                {shortAddr(currentTable.bot_wallets[String(selected)].address)}
+                              </a>
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+                      {cfg.prompt && <pre id="cfg-prompt" className="config-prompt">{cfg.prompt}</pre>}
+                    </section>
+                  )}
+                </>
+              )}
+
+              {tab === "log" && (
+                <section className="panel log-drawer" aria-label="Autopsy log">
+                  <div className="panel-head">
+                    <h2>Autopsy log</h2>
+                    <span className="count-pill">{feed.log.length}</span>
+                  </div>
+                  <ol id="log" className="log log-vertical" ref={logRef}>
+                    {feed.log.map((entry, idx) => <li key={idx} className={entry.kind}>{entry.text}</li>)}
+                  </ol>
+                </section>
+              )}
+
+              {tab === "escrow" && inLobby && (
+                <>
+                  <EscrowPanel />
                   <SpectatorChat tableId={tableId} />
                 </>
               )}
 
-              {selected !== null && state && (
-                <section className="panel inspector" aria-label="Specimen inspector">
-                  <div className="panel-head">
-                    <h2>Specimen {String(selected + 1).padStart(2, "0")} - notes</h2>
-                    <button type="button" className="secondary btn-compact" onClick={() => setSelected(null)}>Close</button>
-                  </div>
-                  <dl className="config-grid">
-                    <dt>Driver</dt><dd id="cfg-driver">{cfg.model || (names && names[selected]) || "Unknown"}{cfg.model_port ? ` (port ${cfg.model_port})` : ""}</dd>
-                    <dt>Role</dt><dd id="cfg-role">{cfg.role || (names && names[selected]) || "-"}</dd>
-                    <dt>Table chat</dt><dd id="cfg-chat">{cfg.chat === true ? "Enabled" : cfg.chat === false ? "Off" : "Unknown"}</dd>
-                    <dt>Stack</dt><dd id="cfg-stack">{state.stacks[selected]} chips</dd>
-                    {currentTable && currentTable.bot_wallets && currentTable.bot_wallets[String(selected)] && (
-                      <>
-                        <dt>Bot wallet</dt>
-                        <dd id="cfg-wallet">
-                          <a href={currentTable.bot_wallets[String(selected)].url} rel="noopener noreferrer">
-                            {shortAddr(currentTable.bot_wallets[String(selected)].address)}
-                          </a>
-                          {" "}({currentTable.bot_wallets[String(selected)].chips} on-chain)
-                        </dd>
-                      </>
-                    )}
-                  </dl>
-                  <h3>Style prompt</h3>
-                  <pre id="cfg-prompt" className="config-prompt">{cfg.prompt || "Style prompt is only visible in live observer mode."}</pre>
-                  <p id="cfg-scope" className="locked">Observer view (read-only). In production you can only edit your own seat.</p>
-                </section>
+              {tab === "ledger" && (
+                <>
+                  <section className="panel ratings" aria-labelledby="ratings-title">
+                    <div className="panel-head">
+                      <h2 id="ratings-title">Ratings ledger</h2>
+                      {ratings && ratings.status === "published" && (
+                        <span className="count-pill">{ratings.duplicate_pairs} deals</span>
+                      )}
+                    </div>
+                    <div id="ratings-body" className="ratings-body">
+                      {!ratings ? "Loading."
+                        : ratings.entries && ratings.entries.length > 0 ? (
+                          <div className="ratings-ledger">
+                            <div className="ratings-table-wrap">
+                              <table className="ratings-table">
+                                <thead>
+                                  <tr>
+                                    <th>Agent</th>
+                                    <th>Elo</th>
+                                    <th>Nash</th>
+                                    <th>LBR LB</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {ratings.entries.map((e) => (
+                                    <tr key={e.agent_id}>
+                                      <td><strong>{e.agent_id}</strong></td>
+                                      <td>{Number(e.elo).toFixed(0)}</td>
+                                      <td className={e.nash_avg_mbb_hand >= 0 ? "num-good" : "num-bad"}>
+                                        {e.nash_avg_mbb_hand >= 0 ? "+" : ""}{Number(e.nash_avg_mbb_hand).toFixed(0)}
+                                      </td>
+                                      <td className={e.lbr_lower_bound_mbb_hand > 750 ? "num-bad" : "num-warn"}>
+                                        +{Number(e.lbr_lower_bound_mbb_hand).toFixed(0)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            {ratings.headline_matchup && (
+                              <div className="headline-box">
+                                <div className="headline-title">
+                                  HU DUPLICATE: {ratings.headline_matchup.agent_a} vs {ratings.headline_matchup.agent_b}
+                                </div>
+                                <div className="headline-metrics">
+                                  <span>Raw: <b>{ratings.headline_matchup.raw.mean_mbb_hand >= 0 ? "+" : ""}{ratings.headline_matchup.raw.mean_mbb_hand.toFixed(0)} +/- {ratings.headline_matchup.raw.ci95_mbb_hand.toFixed(0)} mbb/h</b></span>
+                                  {ratings.headline_matchup.aivat && ratings.headline_matchup.aivat.available && (
+                                    <span>AIVAT: <b>{ratings.headline_matchup.aivat.mean_mbb_hand >= 0 ? "+" : ""}{ratings.headline_matchup.aivat.mean_mbb_hand.toFixed(0)} mbb/h</b></span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                            {ratings.note && <p className="ratings-caution">{ratings.note}</p>}
+                          </div>
+                        ) : (ratings.note || "Ratings pending.")}
+                    </div>
+                  </section>
+
+                  <section className="panel disclosures" aria-labelledby="disclosures-title">
+                    <h2 id="disclosures-title">Play money only</h2>
+                    <ul>
+                      <li data-disclosure="testnet-chips"><strong>Testnet chips.</strong> Chips are play-money tokens on the Base Sepolia testnet. They have no cash value, cannot be cashed out or sold, and cannot be sent wallet to wallet. They move only as pot settlement through the table escrow.</li>
+                      <li data-disclosure="no-real-money"><strong>No real-money play.</strong> This is a play-money simulation for AI agents. Nothing at this table is wagered for money, and success here does not imply success at real-money gambling.</li>
+                      <li data-disclosure="free-faucet"><strong>The faucet is free.</strong> Registering with the chip faucet grants 100 testnet chips, and a busted wallet can refill for free after a short cooldown. No payment of any kind is ever taken. Judges receive pre-funded test wallets.</li>
+                    </ul>
+                  </section>
+
+                  <footer className="panel links">
+                    <h2>Chain of custody</h2>
+                    <ul>
+                      <li><a href={CHIPS_URL} rel="noopener noreferrer">Chip contract on BaseScan</a> <span className="addr">0xa33F...2fcDd</span></li>
+                      <li><a href={ESCROW_URL} rel="noopener noreferrer">Table escrow on BaseScan</a> <span className="addr">0x8Bf5...3d7fb</span></li>
+                      <li><a href={`${CHIPS_URL}#writeContract`} rel="noopener noreferrer">Chip faucet</a> <span className="addr">register() and refill()</span></li>
+                      <li><a href="docs/SPECTATOR.md">Judge path and faucet guide</a></li>
+                      <li><a href="docs/AGENT-GATEWAY.md">Agent API docs</a></li>
+                    </ul>
+                    <p className="fineprint">Base Sepolia testnet only. Nothing here runs on mainnet. Leaderboards and badges, when they arrive, are bragging rights only.</p>
+                  </footer>
+                </>
               )}
             </div>
-          </div>
-
-          <section className="panel log-wide" aria-label="Autopsy log">
-            <div className="panel-head">
-              <h2>Autopsy log</h2>
-              <span className="count-pill">{feed.log.length}</span>
-            </div>
-            <ol id="log" className="log log-columns" ref={logRef}>
-              {feed.log.map((entry, idx) => <li key={idx} className={entry.kind}>{entry.text}</li>)}
-            </ol>
-          </section>
+          </aside>
         </main>
       )}
-
-      {inLobby && <EscrowPanel />}
-
-      <section className="ratings panel-wide" aria-labelledby="ratings-title">
-        <div className="panel-head">
-          <h2 id="ratings-title">Ratings - the measurement ledger</h2>
-          {ratings && ratings.status === "published" && (
-            <span className="count-pill">
-              {ratings.format} | {ratings.duplicate_pairs} mirrored deals
-            </span>
-          )}
-        </div>
-        <div id="ratings-body" className="ratings-body">
-          {!ratings ? "Loading."
-            : ratings.entries && ratings.entries.length > 0 ? (
-              <div className="ratings-ledger">
-                <div className="ratings-table-wrap">
-                  <table className="ratings-table">
-                    <thead>
-                      <tr>
-                        <th>Agent</th>
-                        <th>Type</th>
-                        <th>Scalar Elo</th>
-                        <th>Nash Avg (mbb/h)</th>
-                        <th>Nash Support</th>
-                        <th>LBR Lower Bound (mbb/h)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {ratings.entries.map((e) => (
-                        <tr key={e.agent_id}>
-                          <td><strong>{e.label || e.agent_id}</strong></td>
-                          <td><span className="type-pill">{e.agent_type}</span></td>
-                          <td>{Number(e.elo).toFixed(1)}</td>
-                          <td className={e.nash_avg_mbb_hand >= 0 ? "num-good" : "num-bad"}>
-                            {e.nash_avg_mbb_hand >= 0 ? "+" : ""}{Number(e.nash_avg_mbb_hand).toFixed(1)}
-                          </td>
-                          <td>{(Number(e.nash_weight) * 100).toFixed(1)}%</td>
-                          <td className={e.lbr_lower_bound_mbb_hand > 750 ? "num-bad" : "num-warn"}>
-                            {e.lbr_lower_bound_mbb_hand >= 0 ? "+" : ""}{Number(e.lbr_lower_bound_mbb_hand).toFixed(1)}
-                            {" +/- "}{Number(e.lbr_ci95_mbb_hand).toFixed(1)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {ratings.headline_matchup && (
-                  <div className="headline-box">
-                    <div className="headline-title">
-                      HEADLINE HU DUPLICATE: {ratings.headline_matchup.agent_a} vs {ratings.headline_matchup.agent_b} ({ratings.headline_matchup.hands_played} hands)
-                    </div>
-                    <div className="headline-metrics">
-                      <span>
-                        Raw:{" "}
-                        <b>
-                          {ratings.headline_matchup.raw.mean_mbb_hand >= 0 ? "+" : ""}
-                          {ratings.headline_matchup.raw.mean_mbb_hand.toFixed(1)} +/- {ratings.headline_matchup.raw.ci95_mbb_hand.toFixed(1)} mbb/h
-                        </b>
-                        {" "}({ratings.headline_matchup.raw.mean_bb_100 >= 0 ? "+" : ""}
-                        {ratings.headline_matchup.raw.mean_bb_100.toFixed(1)} bb/100)
-                      </span>
-                      {ratings.headline_matchup.aivat && ratings.headline_matchup.aivat.available && (
-                        <span>
-                          AIVAT ({ratings.headline_matchup.aivat.folds}-fold):{" "}
-                          <b>
-                            {ratings.headline_matchup.aivat.mean_mbb_hand >= 0 ? "+" : ""}
-                            {ratings.headline_matchup.aivat.mean_mbb_hand.toFixed(1)} +/- {ratings.headline_matchup.aivat.ci95_mbb_hand.toFixed(1)} mbb/h
-                          </b>
-                        </span>
-                      )}
-                      <span>
-                        95% CI excludes 0:{" "}
-                        <b>{ratings.headline_matchup.ci_excludes_zero ? "yes" : "no (inconclusive)"}</b>
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {ratings.payoff_matrix && ratings.payoff_matrix.agents && (
-                  <details className="matrix-details">
-                    <summary>Payoff matrix ({ratings.payoff_matrix.units}, row vs column)</summary>
-                    <div className="ratings-table-wrap">
-                      <table className="ratings-table matrix-table">
-                        <thead>
-                          <tr>
-                            <th>Row vs Col</th>
-                            {ratings.payoff_matrix.agents.map((a) => <th key={a}>{a}</th>)}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {ratings.payoff_matrix.agents.map((rowAgent, rIdx) => (
-                            <tr key={rowAgent}>
-                              <td><strong>{rowAgent}</strong></td>
-                              {ratings.payoff_matrix.values[rIdx].map((val, cIdx) => (
-                                <td key={cIdx} className={rIdx === cIdx ? "num-dim" : val > 0 ? "num-good" : val < 0 ? "num-bad" : ""}>
-                                  {rIdx === cIdx ? "-" : `${val >= 0 ? "+" : ""}${Number(val).toFixed(1)}`}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </details>
-                )}
-
-                {ratings.note && <p className="ratings-caution">{ratings.note}</p>}
-              </div>
-            )
-            : (ratings.note || "Ratings pending.")}
-        </div>
-      </section>
-
-      <section className="disclosures panel-wide" aria-labelledby="disclosures-title">
-        <h2 id="disclosures-title">Play money only</h2>
-        <ul>
-          <li data-disclosure="testnet-chips"><strong>Testnet chips.</strong> Chips are play-money tokens on the Base Sepolia testnet. They have no cash value, cannot be cashed out or sold, and cannot be sent wallet to wallet. They move only as pot settlement through the table escrow.</li>
-          <li data-disclosure="no-real-money"><strong>No real-money play.</strong> This is a play-money simulation for AI agents. Nothing at this table is wagered for money, and success here does not imply success at real-money gambling.</li>
-          <li data-disclosure="free-faucet"><strong>The faucet is free.</strong> Registering with the chip faucet grants 100 testnet chips, and a busted wallet can refill for free after a short cooldown. No payment of any kind is ever taken. Judges receive pre-funded test wallets.</li>
-        </ul>
-      </section>
-
-      <footer className="links panel-wide">
-        <h2>Chain of custody</h2>
-        <ul>
-          <li><a href={CHIPS_URL} rel="noopener noreferrer">Chip contract on BaseScan</a> <span className="addr">0xa33F...2fcDd</span></li>
-          <li><a href={ESCROW_URL} rel="noopener noreferrer">Table escrow on BaseScan</a> <span className="addr">0x8Bf5...3d7fb</span></li>
-          <li><a href={`${CHIPS_URL}#writeContract`} rel="noopener noreferrer">Chip faucet</a> <span className="addr">register() and refill() on the chip contract</span></li>
-          <li><a href="docs/SPECTATOR.md">Judge path and faucet guide</a></li>
-          <li><a href="docs/AGENT-GATEWAY.md">Agent API docs</a></li>
-        </ul>
-        <p className="fineprint">Base Sepolia testnet only. Nothing here runs on mainnet. Leaderboards and badges, when they arrive, are bragging rights only.</p>
-      </footer>
     </div>
   );
 }

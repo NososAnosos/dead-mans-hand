@@ -384,75 +384,75 @@ export function EscrowPanel() {
   };
 
   return (
-    <section className="panel-wide escrow-panel" aria-labelledby="escrow-title">
+    <section className="panel escrow-panel" aria-labelledby="escrow-title">
       <div className="panel-head">
-        <h2 id="escrow-title">Base Sepolia escrow - live testnet deposits &amp; settlement</h2>
+        <h2 id="escrow-title">Base Sepolia escrow</h2>
         <button type="button" className="secondary btn-compact" onClick={() => load(true)} disabled={running}>
-          Refresh on-chain balances
+          Refresh
         </button>
       </div>
-      <div className="escrow-grid">
+      <div className="escrow-stack">
         <div className="escrow-bots">
           <h3>Bot wallets (chain {status.chain_id})</h3>
-          <table className="ratings-table">
-            <thead>
-              <tr>
-                <th>Seat</th>
-                <th>Persona</th>
-                <th>Wallet</th>
-                <th>Balance</th>
-                <th>Faucets</th>
-                <th>Lifetime P&amp;L</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bots.map((b) => {
-                const pnl = Number(b.lifetime_pnl ?? 0);
-                return (
-                  <tr key={b.address}>
-                    <td>S{b.seat + 1}</td>
-                    <td><strong>{b.name}</strong></td>
-                    <td>
-                      <a href={b.url} rel="noopener noreferrer">
-                        {b.address.slice(0, 6)}...{b.address.slice(-4)}
-                      </a>
-                    </td>
-                    <td>{b.chips}</td>
-                    <td>{b.faucet_claims ?? 1}x ({b.total_fauceted ?? 100})</td>
-                    <td className={pnl > 0 ? "num-good" : pnl < 0 ? "num-bad" : ""}>
-                      {pnl > 0 ? "+" : ""}{pnl}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="ratings-table-wrap">
+            <table className="ratings-table">
+              <thead>
+                <tr>
+                  <th>Seat</th>
+                  <th>Wallet</th>
+                  <th>Bal</th>
+                  <th>Faucets</th>
+                  <th>P&amp;L</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bots.map((b) => {
+                  const pnl = Number(b.lifetime_pnl ?? 0);
+                  return (
+                    <tr key={b.address}>
+                      <td title={b.name}><strong>S{b.seat + 1}</strong> {b.name.split(" ")[0]}</td>
+                      <td>
+                        <a href={b.url} rel="noopener noreferrer">
+                          {b.address.slice(0, 6)}...{b.address.slice(-4)}
+                        </a>
+                      </td>
+                      <td>{b.chips}</td>
+                      <td>{b.faucet_claims ?? 1}x</td>
+                      <td className={pnl > 0 ? "num-good" : pnl < 0 ? "num-bad" : ""}>
+                        {pnl > 0 ? "+" : ""}{pnl}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="escrow-runner">
-          <h3>Test live on-chain deposit + settlement</h3>
+          <h3>Run live on-chain deposit + settle</h3>
           <p className="locked">
-            Deposits real Base Sepolia testnet chips from two bot wallets into TableEscrow, plays one Phase 1 engine hand, and settles zero-sum on-chain.
+            Deposits real Base Sepolia testnet chips from two bot wallets into TableEscrow, plays one hand, and settles zero-sum on-chain.
           </p>
           {status.escrow_test_enabled ? (
             <form onSubmit={runHand} className="escrow-form">
               <div className="escrow-selects">
                 <label>Seat A
                   <select value={seatA} onChange={(e) => setSeatA(Number(e.target.value))}>
-                    {bots.map((b) => <option key={b.seat} value={b.seat}>S{b.seat + 1} {b.name}</option>)}
+                    {bots.map((b) => <option key={b.seat} value={b.seat}>S{b.seat + 1} {b.name.split(" ")[0]}</option>)}
                   </select>
                 </label>
                 <label>Seat B
                   <select value={seatB} onChange={(e) => setSeatB(Number(e.target.value))}>
-                    {bots.map((b) => <option key={b.seat} value={b.seat}>S{b.seat + 1} {b.name}</option>)}
+                    {bots.map((b) => <option key={b.seat} value={b.seat}>S{b.seat + 1} {b.name.split(" ")[0]}</option>)}
                   </select>
                 </label>
-                <label>Buy-in (chips)
+                <label>Buy-in
                   <input type="number" min={10} max={100} value={buyIn} onChange={(e) => setBuyIn(Number(e.target.value))} />
                 </label>
               </div>
               <button type="submit" disabled={running || seatA === seatB}>
-                {running ? "Settling on Base Sepolia..." : "Run live Base Sepolia escrow hand"}
+                {running ? "Settling on Base Sepolia..." : "Run live escrow hand"}
               </button>
               {msg && <p className="form-status" role="status">{msg}</p>}
             </form>
@@ -464,19 +464,19 @@ export function EscrowPanel() {
 
       {status.receipts && status.receipts.length > 0 && (
         <div className="escrow-receipts">
-          <h3>Recent Base Sepolia settlement receipts</h3>
+          <h3>Recent settlement receipts</h3>
           <ul>
             {status.receipts.slice().reverse().map((r) => (
               <li key={r.settle_tx}>
                 <span className="num-good">
-                  {r.seats.map((s) => `${s.name}: ${s.payout} (${s.net >= 0 ? "+" : ""}${s.net})`).join(" vs ")}
+                  {r.seats.map((s) => `${s.name.split(" ")[0]}: ${s.payout}`).join(" / ")}
                 </span>
-                {" | "}
-                <a href={r.settle_url} rel="noopener noreferrer">settle tx {r.settle_tx.slice(0, 10)}...</a>
+                {" · "}
+                <a href={r.settle_url} rel="noopener noreferrer">settle tx</a>
                 {r.deposit_txs && r.deposit_txs.map((d, idx) => (
                   <span key={d.seat_tx}>
-                    {" | "}
-                    <a href={d.seat_url} rel="noopener noreferrer">deposit {idx + 1}</a>
+                    {" · "}
+                    <a href={d.seat_url} rel="noopener noreferrer">dep {idx + 1}</a>
                   </span>
                 ))}
               </li>
