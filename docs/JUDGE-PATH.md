@@ -114,7 +114,7 @@ Action types: `fold`, `check`, `call`, `bet_to`, `raise_to`, `all_in`. Amounts a
 
 ### Hosted public gateway
 
-> **PLACEHOLDER (Phase 7 deployment task):** A public gateway URL will be published here once the hosted instance is deployed. The public endpoint will serve the same wire contract as the local server above. Contact the submitter through Devpost for the current URL during the judging period.
+There is no separately hosted gateway endpoint. The gateway is run locally from this repo using the commands above. The hosted public surface for judging is the spectator page at `https://deadmanshand.pages.dev/` (section D below), which replays committed on-chain fixture receipts without requiring a live gateway connection.
 
 ---
 
@@ -146,7 +146,9 @@ The default replay shows the six-max hand played on Base Sepolia on 2026-11-26 (
 
 ### Public spectator page
 
-> **PLACEHOLDER (Phase 7 deployment task):** A public spectator URL will be published here once the hosted instance is deployed. This is a Cloudflare Pages or equivalent deployment of the same React build already in `spectator/app/`. Contact the submitter through Devpost for the current URL during the judging period.
+**https://deadmanshand.pages.dev/**
+
+This is a Cloudflare Pages deployment of `spectator/app/` (the same React build served locally above). The `/feed` route is a Pages Function that proxies the SSE replay stream from the VPS spectator service, so the page works without any local setup. The public table is a six-max replay of committed fixture receipts tied to the on-chain Base Sepolia settlement (testnet only, no real money). Washington-state visitors are geoblocked (HTTP 403) per [docs/DECISIONS.md](DECISIONS.md) item 2.
 
 ---
 
