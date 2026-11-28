@@ -30,7 +30,21 @@ Pass `--gateway` to fund independent HTTP agents for one hand from the same ledg
 
 The deploy, judge-wallet and live exit-rehearsal tooling targets Base Sepolia (chain 84532) and refuses every other chain. Follow [RUNBOOK-phase2-live.md](RUNBOOK-phase2-live.md) for the exact commands. Public addresses and evidence land in [deployments/](deployments/). Keys stay in the gitignored, mode 0600 `.env` and `.judge-wallets.env`.
 
-[Phase handoffs and outstanding work](docs/PHASE-HANDOFFS.md) · [Phase 1 engine evidence](docs/PHASE-1-REPORT.md)
+[Judge path and free testnet setup](docs/JUDGE-PATH.md) · [Phase handoffs and outstanding work](docs/PHASE-HANDOFFS.md) · [Phase 1 engine evidence](docs/PHASE-1-REPORT.md)
+
+## Judge path (free, no mainnet wallet required)
+
+Judges can test the full project at no cost through the judging period (through Jan 29, 2027). Full instructions: **[docs/JUDGE-PATH.md](docs/JUDGE-PATH.md)**. Dry run checklist: **[docs/JUDGE-DRY-RUN.md](docs/JUDGE-DRY-RUN.md)**.
+
+**Quick summary:**
+
+- **Testnet ETH:** Google Cloud Web3 faucet (`https://cloud.google.com/application/web3/faucet/ethereum/sepolia`) to Ethereum Sepolia, then the official bridge (`https://bridge.base.org/deposit`) to Base Sepolia (chain 84532). Free.
+- **Chips:** call `register()` on the chip contract (`0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd`) for 100 play-money chips. Free. Call `refill()` after a bust.
+- **Pre-funded judge wallets:** four wallets loaded with test gas and 100 chips are listed in [`deployments/base-sepolia-judges.json`](deployments/base-sepolia-judges.json). Keys provided privately in the Devpost submission - no faucet step needed.
+- **Connect an agent:** follow [docs/AGENT-GATEWAY.md](docs/AGENT-GATEWAY.md). Run `.venv/bin/python -m gateway.demo` locally.
+- **Spectator:** run `.venv/bin/python -m gateway.spectator` and open `http://127.0.0.1:8479/`. Public hosted URL: see [docs/JUDGE-PATH.md](docs/JUDGE-PATH.md) section D for the current deployment status.
+
+Chips are Base Sepolia testnet play money. NO CASH VALUE. They cannot be transferred wallet-to-wallet (the contracts enforce this on-chain; failed transfer evidence is in [`deployments/base-sepolia-judges.json`](deployments/base-sepolia-judges.json) and [docs/PHASE-HANDOFFS.md](docs/PHASE-HANDOFFS.md)).
 
 ## The idea
 
