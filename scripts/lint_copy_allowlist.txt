@@ -1,0 +1,210 @@
+# lint_copy_allowlist.txt -- approved meta-usages of banned phrases.
+#
+# Format: file-suffix-or-path | line-pattern-substring | reason
+#
+# A hit is suppressed when both the file path ends with the file field
+# and the line contains the pattern substring (case-insensitive).
+# Every entry requires a genuine reason; never allowlist actual user-facing copy.
+
+# ---------------------------------------------------------------------------
+# README.md
+# ---------------------------------------------------------------------------
+# Line 62: "social-casino case law" is a legal citation naming the category
+# of the *hypothetical* paid version and the Kater precedent -- it describes
+# the law, not this product.
+README.md | social-casino case law | Legal citation naming a regulatory category, not a description of this product
+
+# ---------------------------------------------------------------------------
+# docs/BUILD-PLAN.md
+# ---------------------------------------------------------------------------
+# Line 86: a checklist step that quotes the banned phrases in order to forbid
+# them, i.e. the instruction to ban the words is itself the meta-usage.
+docs/BUILD-PLAN.md | ban "casino" / "earn" / "win crypto" copy | Checklist instruction that quotes the banned phrases to describe what must be excluded
+
+# ---------------------------------------------------------------------------
+# docs/DESIGN.md
+# ---------------------------------------------------------------------------
+# Line 97: "table stakes" -- a poker rules term, not staking/yield language.
+docs/DESIGN.md | short of a call is still a legal all-in (table stakes) | Poker rules term "table stakes"; unrelated to financial staking or yield
+
+# Line 215: "stake" in "no stake, or marketplace API" -- naming the forbidden
+# thing in the never-add list.
+docs/DESIGN.md | no send, gift, trade, tip, stake, or marketplace | Never-add list forbidding staking; the word appears to describe what is prohibited
+
+# Line 216: "no staking/yield" in the never-add list.
+docs/DESIGN.md | no staking/yield | Never-add list forbidding staking and yield; the words appear to describe what is prohibited
+
+# Line 310: "investigative" matches invest* -- this is an adjective describing
+# monitoring triggers, not investment language.
+docs/DESIGN.md | statistical monitoring triggers (investigative, not auto-verdict) | "Investigative" is an adjective for monitoring triggers, not investment/financial language
+
+# Line 319: the framing rules section itself quotes the banned list to state
+# the prohibition.
+docs/DESIGN.md | Never use: **"casino"**, **"earn"**, **"win crypto"** | Framing rules section that quotes the banned phrases to state the prohibition
+
+# ---------------------------------------------------------------------------
+# docs/JUDGE-DRY-RUN.md
+# ---------------------------------------------------------------------------
+# Line 112: a judge checklist row that contains a grep command for the banned
+# phrases -- the row is verifying their absence, not using them.
+docs/JUDGE-DRY-RUN.md | Confirm the README does not contain the words "casino" | Judge checklist row containing a grep command that tests for the banned phrases
+
+# ---------------------------------------------------------------------------
+# docs/KIRO-KICKOFF.md
+# ---------------------------------------------------------------------------
+# Line 45: task instructions that list the banned phrases as the subject of
+# a copy-lint task.
+docs/KIRO-KICKOFF.md | phrases: casino, earn, win crypto | Task instruction listing the banned phrases as the target of a copy lint task
+
+# ---------------------------------------------------------------------------
+# docs/PHASE-HANDOFFS.md
+# ---------------------------------------------------------------------------
+# Line 99: describes the copy_lint.py script and lists the banned phrases as
+# the patterns the script checks for.
+docs/PHASE-HANDOFFS.md | fails on the banned phrases (casino, earn, win crypto | Documentation of the copy lint script listing the phrases it checks for
+
+# ---------------------------------------------------------------------------
+# docs/research/token-and-legal.md  (legal/regulatory research document)
+# ---------------------------------------------------------------------------
+# This entire file is legal research analyzing social-casino case law, securities
+# law, and regulatory history. All occurrences of casino, earn, invest, yield,
+# staking, and rewards are in the context of describing the law, court decisions,
+# comparables, and prohibited behaviors -- not describing this product.
+
+docs/research/token-and-legal.md | social-casino product | Legal research analyzing the hypothetical paid version as a social-casino legal category
+
+docs/research/token-and-legal.md | social-casino industry | Legal research citing the social-casino industry as a comparable
+
+docs/research/token-and-legal.md | social-casino fact pattern | Legal research using social-casino as a legal category name
+
+docs/research/token-and-legal.md | Big Fish Casino | Legal research citing Big Fish Casino as a court case (Kater v. Churchill Downs)
+
+docs/research/token-and-legal.md | Sweepstakes casinos | Legal research analyzing sweepstakes casino regulatory history
+
+docs/research/token-and-legal.md | Chumba Casino | Legal research citing Chumba Casino as a named party in a regulatory settlement
+
+docs/research/token-and-legal.md | casino gaming | Legal research quoting statutory language from Racing Law S5935A
+
+docs/research/token-and-legal.md | social casinos | Legal research citing single-currency social casinos as a legal category
+
+docs/research/token-and-legal.md | sweepstakes casino | Legal research analyzing sweepstakes casino as a legal category
+
+docs/research/token-and-legal.md | poker/casino apps | Legal research citing Zynga Poker and social casino apps as comparables
+
+docs/research/token-and-legal.md | play-to-earn | Legal research citing Axie Infinity's play-to-earn model as a negative comparable
+
+docs/research/token-and-legal.md | earn," "profit," "investment | Legal research listing words to ban from copy (the prohibition itself)
+
+docs/research/token-and-legal.md | "casino," "bet real | Legal research listing words to ban from copy (the prohibition itself)
+
+docs/research/token-and-legal.md | "win crypto," "earn | Legal research listing words to ban from copy (the prohibition itself)
+
+docs/research/token-and-legal.md | investment of money | Legal research analyzing the Howey test prong 1; "investment of money" is a legal term of art
+
+docs/research/token-and-legal.md | Investment Contract | Legal research citing SEC framework for Investment Contract analysis
+
+docs/research/token-and-legal.md | no investment of money | Legal research applying Howey test; negates investment to show prong 1 fails
+
+docs/research/token-and-legal.md | no yield/staking | Legal research listing prohibited mechanics
+
+docs/research/token-and-legal.md | Staking/yield on chips | Legal research listing prohibited mechanics in a checklist
+
+docs/research/token-and-legal.md | no staking/backing market | Legal research listing prohibited transfer mechanisms
+
+docs/research/token-and-legal.md | "early holders will be rewarded | Legal research warning against language that would create expectation of future value
+
+docs/research/token-and-legal.md | token rewards that do not collapse | Legal research section heading on in-game economy design
+
+docs/research/token-and-legal.md | staking yield > play yield | Legal research on degenerate hoarding equilibrium in token economies
+
+docs/research/token-and-legal.md | yield chance items | Legal research citing Valve/CS:GO skins case; "yield" is a verb (keys yield items)
+
+docs/research/token-and-legal.md | no prizes or ratings rewards | Legal research on Devpost rules analysis
+
+docs/research/token-and-legal.md | no prizes or rewards | Legal research listing prohibited mechanics
+
+docs/research/token-and-legal.md | rewarded | Legal research warning against airdrop/conversion promises
+
+docs/research/token-and-legal.md | token-and-legal.md | Entire file is legal/regulatory research; all occurrences are legal analysis, not product copy
+
+docs/research/token-and-legal.md | social-casino settlements | Legal research citation to settlement tally
+
+docs/research/token-and-legal.md | sweepstakes-casino-ban | Legal research citation URL containing "casino"
+
+docs/research/token-and-legal.md | casinos/california | Legal research citation URL containing "casino"
+
+docs/research/token-and-legal.md | stake placed in a pot | Legal research defining arcade token shelter; "stake" is used in the legal analysis sense
+
+docs/research/token-and-legal.md | rewarding real-money mechanics | Devpost Official Rules analysis; "rewarding" is used to describe rule categories, not product mechanics
+
+docs/research/token-and-legal.md | no stakes of value | Legal research citing ACPC research competition framing; "stakes of value" is a legal term describing what was absent
+
+docs/research/token-and-legal.md | earn-money-playing-axie | Citation URL in references section; "earn" appears only in the URL slug for the Axie Infinity source
+
+# ---------------------------------------------------------------------------
+# docs/research/game-theory-harness.md  (academic research document)
+# ---------------------------------------------------------------------------
+# This file is academic game-theory research. "rewards" appears in RL reward
+# functions, "staking" in mechanism design security deposits, "yield" in
+# economic analysis of token hoarding. None of these are product copy.
+
+docs/research/game-theory-harness.md | token rewards | Academic research on mechanism design and in-game economies; "rewards" is used in the RL/game-theory sense
+
+docs/research/game-theory-harness.md | scoring rewards winning | Academic research on tournament scoring objectives; "rewards" is a game-theory verb
+
+docs/research/game-theory-harness.md | team reward | Academic research citing OpenAI Five's team-reward shaping (RL training term)
+
+docs/research/game-theory-harness.md | regularisation reward | Academic research describing PSRO/regularized Nash dynamics (RL training term)
+
+docs/research/game-theory-harness.md | rating/reward system | Academic research on arena mechanism layers; "reward system" is a game-design term
+
+docs/research/game-theory-harness.md | Reward hacking | Academic research on proxy metric gaming; "reward hacking" is a standard RL term
+
+docs/research/game-theory-harness.md | PokerBench rewards matching | Academic research citing PokerBench benchmark; "rewards" is a verb (the benchmark rewards matching solver actions)
+
+docs/research/game-theory-harness.md | entry stake/bond | Academic research on sybil resistance mechanisms; "stake" is used as a security deposit/bond in a mechanism design sense
+
+docs/research/game-theory-harness.md | staking yield > play yield | Academic research on degenerate hoarding equilibria; analyzes why staking yield must not dominate play yield
+
+docs/research/game-theory-harness.md | In-game economies and token rewards | Academic research section heading on token economy design
+
+docs/research/game-theory-harness.md | a regularisation reward | Academic research on PSRO regularized Nash dynamics (RL term)
+
+docs/research/game-theory-harness.md | Diplomacy rewards trust | Academic research citing Cicero paper; "rewards" is a verb (the game rewards trust-building behavior)
+
+docs/research/game-theory-harness.md | observations/rewards | Academic research on PettingZoo API; "rewards" is an RL environment API term
+
+docs/research/game-theory-harness.md | reward_model | Academic research on OpenSpiel game descriptor fields; "reward_model" is an API field name
+
+docs/research/game-theory-harness.md | team-reward shaping | Academic research citing OpenAI Five RL training methodology; "reward" is an RL training term
+
+docs/research/game-theory-harness.md | reward design can produce | Academic research on policy-gradient self-play; "reward design" is an RL term
+
+docs/research/game-theory-harness.md | low-stakes, never in audits | Academic research on sandbagging detection; "low-stakes" refers to match significance (bet size context), not financial staking/yield language
+
+# ---------------------------------------------------------------------------
+# docs/research/holdem-knowledge.md  (poker research document)
+# ---------------------------------------------------------------------------
+# "staking" in this file is "table stakes" (a poker rules term),
+# "invested" refers to chips already committed on a betting street (poker
+# strategy), and "rewards" appears in PokerBench benchmark description.
+
+docs/research/holdem-knowledge.md | all-in (table stakes) | Poker rules term "table stakes"; entirely unrelated to financial staking
+
+docs/research/holdem-knowledge.md | Short of a call is still an all-in | Poker rules term "table stakes" in the same line; unrelated to financial staking
+
+docs/research/holdem-knowledge.md | low "stakes," tutorial | "Stakes" in quotes referring to bet sizes; informal poker usage, not financial staking/yield language
+
+docs/research/holdem-knowledge.md | real-money vs play-money | Research scope note; "stakes" appears as a synonym for bet sizes in a research context
+
+docs/research/holdem-knowledge.md | 1 BB invested | Poker strategy context; "invested" describes chips already committed in a betting round
+
+docs/research/holdem-knowledge.md | already-invested blind | Poker strategy context; "invested" describes chips already committed in a betting round
+
+docs/research/holdem-knowledge.md | investigate | Collusion detection section; "investigative" is an adjective for detection thresholds
+
+docs/research/holdem-knowledge.md | investigative triggers, not automatic verdicts | Collusion detection section; "investigative" is an adjective for detection thresholds, not investment language
+
+docs/research/holdem-knowledge.md | PokerBench rewards matching | Benchmark description; "rewards" is a verb (the benchmark rewards matching the modal solver action)
+
+docs/research/holdem-knowledge.md | LLM-driven seats are for | "Stakes" in this line uses Unicode curly quotes and refers to bet sizes; informal poker usage, not financial staking/yield language
