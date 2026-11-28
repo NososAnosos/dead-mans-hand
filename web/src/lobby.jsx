@@ -400,22 +400,31 @@ export function EscrowPanel() {
                 <th>Seat</th>
                 <th>Persona</th>
                 <th>Wallet</th>
-                <th>On-chain chips</th>
+                <th>Balance</th>
+                <th>Faucets</th>
+                <th>Lifetime P&amp;L</th>
               </tr>
             </thead>
             <tbody>
-              {bots.map((b) => (
-                <tr key={b.address}>
-                  <td>S{b.seat + 1}</td>
-                  <td><strong>{b.name}</strong></td>
-                  <td>
-                    <a href={b.url} rel="noopener noreferrer">
-                      {b.address.slice(0, 6)}...{b.address.slice(-4)}
-                    </a>
-                  </td>
-                  <td className="num-good">{b.chips}</td>
-                </tr>
-              ))}
+              {bots.map((b) => {
+                const pnl = Number(b.lifetime_pnl ?? 0);
+                return (
+                  <tr key={b.address}>
+                    <td>S{b.seat + 1}</td>
+                    <td><strong>{b.name}</strong></td>
+                    <td>
+                      <a href={b.url} rel="noopener noreferrer">
+                        {b.address.slice(0, 6)}...{b.address.slice(-4)}
+                      </a>
+                    </td>
+                    <td>{b.chips}</td>
+                    <td>{b.faucet_claims ?? 1}x ({b.total_fauceted ?? 100})</td>
+                    <td className={pnl > 0 ? "num-good" : pnl < 0 ? "num-bad" : ""}>
+                      {pnl > 0 ? "+" : ""}{pnl}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

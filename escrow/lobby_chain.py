@@ -71,6 +71,7 @@ class BaseSepoliaLobbyBridge:
         self._deployment = json.loads(self.deployment_path.read_text(encoding="utf-8"))
         self._chips_addr = Web3.to_checksum_address(self._deployment["contracts"]["DeadMansHandChips"]["address"])
         self._escrow_addr = Web3.to_checksum_address(self._deployment["contracts"]["TableEscrow"]["address"])
+        self._deploy_block = int(self._deployment["contracts"]["DeadMansHandChips"].get("block", 0))
         self._explorer = self._deployment.get("explorer", "https://sepolia.basescan.org").rstrip("/")
         raw_chips = json.loads((ROOT / "deployments" / "abi" / "DeadMansHandChips.json").read_text(encoding="utf-8"))
         chips_abi = raw_chips["abi"] if isinstance(raw_chips, dict) else raw_chips
@@ -84,8 +85,31 @@ class BaseSepoliaLobbyBridge:
     def escrow_enabled(self) -> bool:
         return self.env_path.exists() and self.bot_secrets_path.exists()
 
+    def _count_faucet_mints(self, checksum: str, registered: bool) -> int:
+        """Count on-chain mints (Transfer from 0x0 -> wallet) since chip contract deployment."""
+        if not registered:
+            return 0
+        try:
+            logs = self._chips.events.Transfer().get_logs(
+                from_block=self._deploy_block,
+                argument_filters={
+                    "from": "0x0000000000000000000000000000000000000000",
+                    "to": checksum,
+                },
+            )
+            if logs:
+                return len(logs)
+        except Exception:
+            pass
+        # Fallback if public RPC restricts block range: 1 initial register + locally recorded refills.
+        refills = sum(
+            1 for r in self.receipts for tx in r.get("refill_txs", [])
+            if tx.get("address", "").lower() == checksum.lower()
+        )
+        return 1 + refills
+
     def check_wallet(self, address: str, *, force: bool = False) -> dict[str, Any]:
-        """Return live Base Sepolia ETH, chip balance, and faucet status for ``address``."""
+        """Return live Base Sepolia ETH, chip balance, faucet count, and lifetime P&L."""
         if (not isinstance(address, str) or len(address) != 42 or not address.startswith("0x")
                 or any(c not in "0123456789abcdefABCDEF" for c in address[2:])):
             raise ValueError("address must be a valid 0x wallet address")
@@ -99,6 +123,9 @@ class BaseSepoliaLobbyBridge:
         chips = int(self._chips.functions.balanceOf(checksum).call())
         registered = bool(self._chips.functions.registered(checksum).call())
         seated = bool(self._escrow.functions.isSeated(checksum).call())
+        faucet_claims = self._count_faucet_mints(checksum, registered)
+        total_fauceted = faucet_claims * 100
+        lifetime_pnl = chips - total_fauceted
         info = {
             "network": "base-sepolia",
             "chain_id": EXPECTED_CHAIN_ID,
@@ -108,6 +135,9 @@ class BaseSepoliaLobbyBridge:
             "chips": chips,
             "registered": registered,
             "seated": seated,
+            "faucet_claims": faucet_claims,
+            "total_fauceted": total_fauceted,
+            "lifetime_pnl": lifetime_pnl,
             "faucet_url": f"{self._explorer}/address/{self._chips_addr}#writeContract",
         }
         with self._lock:
@@ -126,21 +156,35 @@ class BaseSepoliaLobbyBridge:
                     "address": b["address"],
                     "url": b["url"],
                     "chips": b.get("chips", 100),
+                    "faucet_claims": 1,
+                    "total_fauceted": 100,
+                    "lifetime_pnl": b.get("chips", 100) - 100,
                 }
                 if refresh_bots:
                     try:
                         live = self.check_wallet(b["address"], force=True)
-                        entry["chips"] = live["chips"]
-                        entry["eth"] = live["eth"]
-                        entry["seated"] = live["seated"]
+                        entry.update({
+                            "chips": live["chips"],
+                            "eth": live["eth"],
+                            "seated": live["seated"],
+                            "faucet_claims": live["faucet_claims"],
+                            "total_fauceted": live["total_fauceted"],
+                            "lifetime_pnl": live["lifetime_pnl"],
+                        })
                     except Exception:
                         pass
                 else:
                     cached = self._wallet_cache.get(Web3.to_checksum_address(b["address"]))
                     if cached:
-                        entry["chips"] = cached[1]["chips"]
-                        entry["eth"] = cached[1]["eth"]
-                        entry["seated"] = cached[1]["seated"]
+                        live = cached[1]
+                        entry.update({
+                            "chips": live["chips"],
+                            "eth": live["eth"],
+                            "seated": live["seated"],
+                            "faucet_claims": live["faucet_claims"],
+                            "total_fauceted": live["total_fauceted"],
+                            "lifetime_pnl": live["lifetime_pnl"],
+                        })
                 bots_out.append(entry)
         return {
             "network": "base-sepolia",
@@ -192,7 +236,7 @@ class BaseSepoliaLobbyBridge:
             bal = int(chips.functions.balanceOf(addr).call())
             if bal == 0:
                 rec = chain.transact(f"faucet refill: {name}", chips, "refill", sender=addr)
-                refill_txs.append({"seat": name, "tx": rec.hash, "url": rec.url})
+                refill_txs.append({"seat": name, "address": addr, "tx": rec.hash, "url": rec.url})
                 bal = int(chips.functions.balanceOf(addr).call())
             if bal < buy_in:
                 buy_in = bal
