@@ -97,3 +97,13 @@ def test_coaching_guides_scripted_seats():
     ctx2 = {"messages": [{"text": "play tight, fold more"}]}
     assert apply_coaching([{"action": "call"}], obs2, ctx2) == [{"action": "fold"}]
     assert apply_coaching([{"action": "check"}], obs, None) == [{"action": "check"}]
+
+
+def test_lobby_exposes_persona_names_and_bot_wallets(tmp_path):
+    personas = [("Marrow (TAG)", "play tight"), ("Vesper (LAG)", "play loose")]
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False,
+                  model="test-model", personas=personas)
+    summary = lobby.summary()["tables"][0]
+    assert summary["names"] == ["Marrow (TAG)", "Vesper (LAG)"]
+    assert summary["roles"] == ["model", "model"]
+    assert "bot_wallets" in summary

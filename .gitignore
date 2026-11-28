@@ -15,5 +15,6 @@ music/source/
 .env.*
 *.env
 .judge-wallets.env
+.bot-wallets.env
 .*.env.tmp-*
 *.key

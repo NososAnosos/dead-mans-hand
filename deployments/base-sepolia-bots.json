@@ -1,0 +1,142 @@
+{
+  "schema": "dmh.bot-wallets/1",
+  "chain_id": 84532,
+  "updated_at": "2026-11-28T00:30:10Z",
+  "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+  "secrets_file": ".bot-wallets.env",
+  "note": "Public Base Sepolia addresses for each bot persona. Keys live only in the gitignored 0600 secrets file.",
+  "bots": [
+    {
+      "seat": 0,
+      "name": "Marrow (TAG)",
+      "address": "0x7d339bDeEcd442742976400707CD0A178B51cE27",
+      "url": "https://sepolia.basescan.org/address/0x7d339bDeEcd442742976400707CD0A178B51cE27",
+      "eth": "0.001999122470147124",
+      "chips": 100,
+      "txs": [
+        {
+          "step": "gas",
+          "tx": "0x7f0f57956f2d116006d4d5102c808bf55d4aaca330b81e1b67dce3ebffcc3f1f",
+          "url": "https://sepolia.basescan.org/tx/0x7f0f57956f2d116006d4d5102c808bf55d4aaca330b81e1b67dce3ebffcc3f1f",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0xd8626003fe667846014e318ab176e414d00fdb40f355a32f8cf240ee228e747f",
+          "url": "https://sepolia.basescan.org/tx/0xd8626003fe667846014e318ab176e414d00fdb40f355a32f8cf240ee228e747f",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        }
+      ]
+    },
+    {
+      "seat": 1,
+      "name": "Vesper (LAG)",
+      "address": "0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
+      "url": "https://sepolia.basescan.org/address/0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
+      "eth": "0.001999112843977257",
+      "chips": 100,
+      "txs": [
+        {
+          "step": "gas",
+          "tx": "0x17d5b7e39e7ae8ef28980f7981fb5162cb6490459a4f02b6da7edef4a4be106b",
+          "url": "https://sepolia.basescan.org/tx/0x17d5b7e39e7ae8ef28980f7981fb5162cb6490459a4f02b6da7edef4a4be106b",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x84697a9974fc58cc2d92773b3c78955b119a5d449362dae44315f6c35632bf27",
+          "url": "https://sepolia.basescan.org/tx/0x84697a9974fc58cc2d92773b3c78955b119a5d449362dae44315f6c35632bf27",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        }
+      ]
+    },
+    {
+      "seat": 2,
+      "name": "Bramble (Trap)",
+      "address": "0x5f2122AECE4111dbaCD94250A9D6c7c82CA7b3b6",
+      "url": "https://sepolia.basescan.org/address/0x5f2122AECE4111dbaCD94250A9D6c7c82CA7b3b6",
+      "eth": "0.001999112843977257",
+      "chips": 100,
+      "txs": [
+        {
+          "step": "gas",
+          "tx": "0xcdae028902d77f82aec0b33bfdc306bf3fc3953d21bc38fdfe6593f235a3b23a",
+          "url": "https://sepolia.basescan.org/tx/0xcdae028902d77f82aec0b33bfdc306bf3fc3953d21bc38fdfe6593f235a3b23a",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0xf88349328799d7c2f2603bb6bc5e7133517fa13c53f79dfebe661776139b4a3a",
+          "url": "https://sepolia.basescan.org/tx/0xf88349328799d7c2f2603bb6bc5e7133517fa13c53f79dfebe661776139b4a3a",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        }
+      ]
+    },
+    {
+      "seat": 3,
+      "name": "Cinder (Math)",
+      "address": "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
+      "url": "https://sepolia.basescan.org/address/0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
+      "eth": "0.001999112843977257",
+      "chips": 100,
+      "txs": [
+        {
+          "step": "gas",
+          "tx": "0x801fa0d2e4b26d2428df25e4856fe09c71ebbafbe91bef7d18793486fd8ad832",
+          "url": "https://sepolia.basescan.org/tx/0x801fa0d2e4b26d2428df25e4856fe09c71ebbafbe91bef7d18793486fd8ad832",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x194e6f029012c68e6cf3745a37645559540cd8c3440b015b82cedfe38b02f76a",
+          "url": "https://sepolia.basescan.org/tx/0x194e6f029012c68e6cf3745a37645559540cd8c3440b015b82cedfe38b02f76a",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        }
+      ]
+    },
+    {
+      "seat": 4,
+      "name": "Hex (Maniac)",
+      "address": "0x98815a9D3d7d83306001262cB249234260c18875",
+      "url": "https://sepolia.basescan.org/address/0x98815a9D3d7d83306001262cB249234260c18875",
+      "eth": "0.001999092591996648",
+      "chips": 100,
+      "txs": [
+        {
+          "step": "gas",
+          "tx": "0x37073170b55943d3644333649e686266a9a8f2d00421fe1b791c48108f15b9d0",
+          "url": "https://sepolia.basescan.org/tx/0x37073170b55943d3644333649e686266a9a8f2d00421fe1b791c48108f15b9d0",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x46d31b7a32f023a9dbe6b26f6e65fce4f1bf93d11806081d5e7e67c520a18ed7",
+          "url": "https://sepolia.basescan.org/tx/0x46d31b7a32f023a9dbe6b26f6e65fce4f1bf93d11806081d5e7e67c520a18ed7",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        }
+      ]
+    },
+    {
+      "seat": 5,
+      "name": "Base (Control)",
+      "address": "0x4D67AC916Ccbf3875d1f330041F1FA53744D8692",
+      "url": "https://sepolia.basescan.org/address/0x4D67AC916Ccbf3875d1f330041F1FA53744D8692",
+      "eth": "0.001999092591996648",
+      "chips": 100,
+      "txs": [
+        {
+          "step": "gas",
+          "tx": "0x0e9c4f62a0925d8980140fa6f8ca0a977dde39117c462266c03a75d82bc82538",
+          "url": "https://sepolia.basescan.org/tx/0x0e9c4f62a0925d8980140fa6f8ca0a977dde39117c462266c03a75d82bc82538",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0xb976d26c44dd8ed91d902fe83ead669c4c2ae3d0458b0d78aa32eb93e7a161c0",
+          "url": "https://sepolia.basescan.org/tx/0xb976d26c44dd8ed91d902fe83ead669c4c2ae3d0458b0d78aa32eb93e7a161c0",
+          "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        }
+      ]
+    }
+  ]
+}

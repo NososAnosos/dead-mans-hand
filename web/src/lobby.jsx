@@ -19,7 +19,10 @@ const post = async (path, body) => {
 export function LobbyBar({ tables, tableId, onSelect, onOpen }) {
   return (
     <div className="lobby-bar panel">
-      <h2>Lobby - tables</h2>
+      <div className="panel-head">
+        <h2>Lobby - tables</h2>
+        <span className="lobby-hint">Click any seat on the tray to play or coach its bot</span>
+      </div>
       <div className="lobby-tables">
         {tables.map((t) => (
           <button key={t.id} type="button"

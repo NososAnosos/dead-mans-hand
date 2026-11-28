@@ -62,12 +62,20 @@ function Gate({ onPass }) {
   );
 }
 
-function SeatTray({ i, feed, selected, onSelect, names }) {
+function shortAddr(addr) {
+  if (!addr || addr.length < 12) return addr || "";
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet }) {
   const { state, seatStatus, seatModels, quips } = feed;
   const settled = state.settled;
   const revealed = settled ? settled.hole_cards || {} : {};
   const awards = settled ? settled.awards || {} : {};
-  const label = (names && names[i]) || seatModels[i] || `Seat ${i + 1}`;
+  const label = claimInfo
+    ? `${claimInfo.name} (${claimInfo.mode})`
+    : (names && names[i]) || seatModels[i] || `Seat ${i + 1}`;
+  const walletAddr = claimInfo ? claimInfo.wallet : (botWallet && botWallet.address);
   const allIn = !settled && !state.folded[i] && state.stacks[i] === 0;
   const isWinner = awards[i] !== undefined;
   const noteText = state.eliminated[i] ? "eliminated"
@@ -105,12 +113,14 @@ function SeatTray({ i, feed, selected, onSelect, names }) {
             )
             : null}
       </div>
-      <button type="button" className="seat-plate" data-seat={i} onClick={() => onSelect(i)} aria-label={`Inspect seat ${i + 1}`}>
+      <button type="button" className="seat-plate" data-seat={i} onClick={() => onSelect(i)} aria-label={`Inspect or claim seat ${i + 1}`}>
         <div className="seat-plate-top">
           <span className="seat-name">Seat {i + 1}</span>
+          {claimInfo && <span className="seat-owner-tag">{claimInfo.mode === "play" ? "YOU" : "COACH"}</span>}
           {state.button === i && <span className="dealer" title="Dealer button">D</span>}
         </div>
         <span className="seat-role">{label}</span>
+        {walletAddr && <span className="seat-wallet" title={walletAddr}>{shortAddr(walletAddr)}</span>}
         <span className="seat-stack">{state.stacks[i]} chips{allIn ? " - ALL IN" : ""}</span>
         {statusBadge(seatStatus[i])}
         {isWinner && <span className="win-burst" key={`win-${state.handId}-${awards[i]}`}>+{awards[i]}</span>}
@@ -323,7 +333,9 @@ export default function App() {
                 <div id="seats">
                   {state && Array.from({ length: state.seats }, (_, i) => (
                     <SeatTray key={i} i={i} feed={feed} selected={selected === i}
-                      onSelect={setSelected} names={names} />
+                      onSelect={setSelected} names={names}
+                      claimInfo={currentTable && currentTable.claims ? currentTable.claims[String(i)] : undefined}
+                      botWallet={currentTable && currentTable.bot_wallets ? currentTable.bot_wallets[String(i)] : undefined} />
                   ))}
                 </div>
               </div>
@@ -397,6 +409,17 @@ export default function App() {
                     <dt>Role</dt><dd id="cfg-role">{cfg.role || (names && names[selected]) || "-"}</dd>
                     <dt>Table chat</dt><dd id="cfg-chat">{cfg.chat === true ? "Enabled" : cfg.chat === false ? "Off" : "Unknown"}</dd>
                     <dt>Stack</dt><dd id="cfg-stack">{state.stacks[selected]} chips</dd>
+                    {currentTable && currentTable.bot_wallets && currentTable.bot_wallets[String(selected)] && (
+                      <>
+                        <dt>Bot wallet</dt>
+                        <dd id="cfg-wallet">
+                          <a href={currentTable.bot_wallets[String(selected)].url} rel="noopener noreferrer">
+                            {shortAddr(currentTable.bot_wallets[String(selected)].address)}
+                          </a>
+                          {" "}({currentTable.bot_wallets[String(selected)].chips} on-chain)
+                        </dd>
+                      </>
+                    )}
                   </dl>
                   <h3>Style prompt</h3>
                   <pre id="cfg-prompt" className="config-prompt">{cfg.prompt || "Style prompt is only visible in live observer mode."}</pre>

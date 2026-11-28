@@ -41,6 +41,17 @@ from gateway.spectator import APP_DIR, ASSET_TYPES, PAGE_POLICY, STATIC, LiveSou
 
 ROOT = Path(__file__).resolve().parent.parent
 ROLES = ("house", "guest", "chaos")
+BOTS_PUBLIC_FILE = ROOT / "deployments" / "base-sepolia-bots.json"
+
+
+def _load_bot_wallets(path: Path = BOTS_PUBLIC_FILE) -> list[dict]:
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return list(data.get("bots") or [])
+    except (OSError, ValueError):
+        return []
 
 
 def _hash(token):
@@ -48,14 +59,34 @@ def _hash(token):
 
 
 class Room:
-    def __init__(self, lobby, table_id, seats=6, hands=200, seconds=5.0, bots=True):
+    def __init__(self, lobby, table_id, seats=6, hands=200, seconds=5.0, bots=True,
+                 model=None, model_port=18933, personas=None, bot_wallets=None, fast=False):
         self.lobby = lobby
         self.id = table_id
         self.seats = seats
-        self.session = Session(seats, hands=hands, seconds=seconds, wait_for_seats=True)
+        self.model = model
+        self.model_port = model_port
+        self.personas = list(personas) if personas else None
+        self.session = Session(seats, hands=hands, seconds=seconds, fast=fast, wait_for_seats=True)
         self.tokens = [secrets.token_urlsafe(32) for _ in range(seats)]
-        self.roles = [ROLES[i % len(ROLES)] for i in range(seats)]
-        self.names = list(self.roles)
+        if self.personas:
+            self.roles = ["model"] * seats
+            self.names = [self.personas[i % len(self.personas)][0] for i in range(seats)]
+            self.prompts = [self.personas[i % len(self.personas)][1] for i in range(seats)]
+        else:
+            self.roles = [ROLES[i % len(ROLES)] for i in range(seats)]
+            self.names = list(self.roles)
+            self.prompts = [""] * seats
+        wallets_src = bot_wallets if bot_wallets is not None else _load_bot_wallets()
+        self.bot_wallets = {}
+        for i in range(seats):
+            if i < len(wallets_src):
+                w = wallets_src[i]
+                self.bot_wallets[str(i)] = {
+                    "address": w["address"],
+                    "url": w.get("url") or f"https://sepolia.basescan.org/address/{w['address']}",
+                    "chips": w.get("chips", 100),
+                }
         self.claims = {}          # seat -> {mode, name, wallet, token_hash, at}
         self.spectator_chat = []  # isolated: never reaches the session
         self.spec_seq = 0
@@ -91,13 +122,23 @@ class Room:
         if not self.bots or self.session.done:
             return
         self.kill_bot(seat)
+        cmd = [
+            sys.executable, "-m", "gateway.agent",
+            "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
+            "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
+            "--chat", "--name", self.names[seat],
+            "--seat-names", *self.names,
+        ]
+        if self.model:
+            cmd.extend([
+                "--model", self.model,
+                "--model-port", str(self.model_port),
+                "--system-prompt", self.prompts[seat],
+            ])
+        else:
+            cmd.extend(["--role", self.roles[seat]])
         self.procs[seat] = subprocess.Popen(
-            [sys.executable, "-m", "gateway.agent",
-             "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
-             "--role", self.roles[seat],
-             "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
-             "--chat", "--name", self.roles[seat]],
-            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def kill_bot(self, seat):
         proc = self.procs.pop(seat, None)
@@ -208,19 +249,27 @@ class Room:
         return {"id": self.id, "seats": self.seats, "done": done,
                 "hands_done": hands, "current_hand": current,
                 "roles": self.roles,
+                "names": self.names,
+                "bot_wallets": self.bot_wallets,
                 "claims": {str(s): {"mode": c["mode"], "name": c["name"], "wallet": c["wallet"]}
                            for s, c in self.claims.items()},
                 "full": len(self.claims) == self.seats}
 
 
 class Lobby:
-    def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True):
+    def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True,
+                 model=None, model_port=18933, personas=None, fast=False):
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.seats = seats
         self.hands = hands
         self.seconds = seconds
         self.bots = bots
+        self.model = model
+        self.model_port = model_port
+        self.personas = list(personas) if personas else None
+        self.fast = fast
+        self.bot_wallets = _load_bot_wallets()
         self.rooms = {}
         self._next_id = 1
         self.audit_log = []
@@ -230,8 +279,11 @@ class Lobby:
     def spawn_table(self):
         table_id = self._next_id
         self._next_id += 1
-        self.rooms[table_id] = Room(self, table_id, self.seats, self.hands,
-                                    self.seconds, self.bots)
+        self.rooms[table_id] = Room(
+            self, table_id, self.seats, self.hands, self.seconds, self.bots,
+            model=self.model, model_port=self.model_port,
+            personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
+        )
         self.audit(table_id, "table-opened", seats=self.seats)
         return table_id
 
@@ -455,10 +507,19 @@ def main():
     parser.add_argument("--hands", type=int, default=200, help="hands per table")
     parser.add_argument("--seconds", type=float, default=5.0, help="decision clock per action")
     parser.add_argument("--tables", type=int, default=1, help="tables open at launch")
+    parser.add_argument("--model", help="use an OpenAI-compatible LLM for the 6 persona bot seats")
+    parser.add_argument("--model-port", type=int, default=18933, help="local model endpoint port")
+    parser.add_argument("--fast", action="store_true", help="release actions immediately on submit")
     args = parser.parse_args()
 
+    personas = None
+    if args.model:
+        from scripts.run_hydrogen_table import PERSONAS
+        personas = PERSONAS
+
     lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
-                  seconds=args.seconds, bots=True)
+                  seconds=args.seconds, bots=True, model=args.model,
+                  model_port=args.model_port, personas=personas, fast=args.fast)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))
