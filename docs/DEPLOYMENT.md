@@ -27,6 +27,10 @@ Recorded after the Phase 7 judge-path deployment on 2026-11-28.
   is used because the honeypot process `swarm-watch-vps.service` owns port 80 on
   the public IP, and Apache cannot bind there without conflict)
 
+## Self-hosting the gateway
+
+The gateway is a plain HTTP service and an operator may run it behind any reverse proxy they control. In a self-hosted deployment the operator is responsible for the 18+ age attestation and for complying with local law, including any jurisdiction restrictions - those controls live in the Cloudflare layer of the hosted deployment and do not travel with the gateway binary.
+
 ## Cloudflare Pages: spectator front end
 
 - **Project name:** `deadmanshand`
