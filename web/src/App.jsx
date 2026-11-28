@@ -67,7 +67,7 @@ function shortAddr(addr) {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
-function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet }) {
+function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, myHoleCards }) {
   const { state, seatStatus, seatModels, quips } = feed;
   const settled = state.settled;
   const revealed = settled ? settled.hole_cards || {} : {};
@@ -81,6 +81,7 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet }) 
   const noteText = state.eliminated[i] ? "eliminated"
     : state.note[i] || (state.folded[i] ? "folded" : "")
     || (settled && !revealed[i] && !isWinner ? "mucked" : "");
+  const faceCards = revealed[i] || (myHoleCards && myHoleCards.length > 0 ? myHoleCards : null);
 
   return (
     <div
@@ -94,13 +95,14 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet }) 
     >
       <div className="tray-label">SPECIMEN {String(i + 1).padStart(2, "0")}</div>
       <div className="seat-cards">
-        {revealed[i]
-          ? revealed[i].map((c, idx) => (
+        {faceCards
+          ? faceCards.map((c, idx) => (
               <PlayingCard
-                key={`${state.handId}-rev-${i}-${c}`}
+                key={`${state.handId}-face-${i}-${c}`}
                 card={c}
                 size="seat"
-                flip
+                dim={state.folded[i]}
+                flip={Boolean(revealed[i])}
                 delay={idx}
               />
             ))
@@ -160,6 +162,7 @@ export default function App() {
   const [lobbyTables, setLobbyTables] = useState(null); // null: plain spectator feed
   const [tableId, setTableId] = useState(1);
   const [myClaim, setMyClaim] = useState(null);
+  const [myMe, setMyMe] = useState(null);
 
   useEffect(() => {
     fetch("ratings.json").then((r) => r.json()).then(setRatings).catch(() => setRatings(null));
@@ -184,7 +187,22 @@ export default function App() {
       const raw = window.localStorage.getItem(`dmh-claim-${tableId}`);
       setMyClaim(raw ? JSON.parse(raw) : null);
     } catch (err) { setMyClaim(null); }
+    setMyMe(null);
   }, [tableId]);
+
+  useEffect(() => {
+    if (!myClaim || !lobbyTables) { setMyMe(null); return undefined; }
+    let live = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(`tables/${tableId}/me?token=${encodeURIComponent(myClaim.token)}`);
+        if (res.ok && live) setMyMe(await res.json());
+      } catch (err) { /* next poll */ }
+    };
+    poll();
+    const timer = setInterval(poll, 1200);
+    return () => { live = false; clearInterval(timer); };
+  }, [tableId, myClaim, lobbyTables !== null]);
 
   const inLobby = lobbyTables !== null;
   const currentTable = inLobby ? lobbyTables.find((t) => t.id === tableId) : null;
@@ -335,7 +353,8 @@ export default function App() {
                     <SeatTray key={i} i={i} feed={feed} selected={selected === i}
                       onSelect={setSelected} names={names}
                       claimInfo={currentTable && currentTable.claims ? currentTable.claims[String(i)] : undefined}
-                      botWallet={currentTable && currentTable.bot_wallets ? currentTable.bot_wallets[String(i)] : undefined} />
+                      botWallet={currentTable && currentTable.bot_wallets ? currentTable.bot_wallets[String(i)] : undefined}
+                      myHoleCards={myClaim && myClaim.seat === i && myMe && myMe.observation ? myMe.observation.hole_cards : null} />
                   ))}
                 </div>
               </div>

@@ -74,12 +74,20 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, onClaimed, onRel
           setMsg(got.table_full ? "Seat claimed. Table full: a new table just opened." : "Seat claimed.");
         } catch (err) { setMsg(err.message); }
       }}>
-        <label>How do you take it?
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="play">Play the hand myself</option>
-            <option value="coach">My agent plays, I coach it</option>
-          </select>
-        </label>
+        <div className="mode-picker" role="radiogroup" aria-label="Seat mode">
+          <button type="button"
+            className={mode === "play" ? "mode-btn active" : "mode-btn secondary"}
+            aria-pressed={mode === "play"}
+            onClick={() => setMode("play")}>
+            Play myself
+          </button>
+          <button type="button"
+            className={mode === "coach" ? "mode-btn active" : "mode-btn secondary"}
+            aria-pressed={mode === "coach"}
+            onClick={() => setMode("coach")}>
+            Coach my bot
+          </button>
+        </div>
         <label>Display name
           <input value={name} maxLength={40} required onChange={(e) => setName(e.target.value)} />
         </label>
@@ -87,7 +95,7 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, onClaimed, onRel
           <input value={wallet} required placeholder="0x..." onChange={(e) => setWallet(e.target.value)} />
         </label>
         <p className="locked">The wallet binds this seat to you. Chips here are practice stacks; a funded buy-in runs through the escrow path, not this claim.</p>
-        <button type="submit">Claim seat</button>
+        <button type="submit">{mode === "play" ? "Take seat and play" : "Take seat and coach"}</button>
         {msg && <p className="form-status" role="status">{msg}</p>}
       </form>
     </section>
@@ -163,7 +171,7 @@ export function PlayControls({ tableId, claim, onDone }) {
 
 export function CoachPanel({ tableId, claim }) {
   const [text, setText] = useState("");
-  const [status, setStatus] = useState(null);
+  const [me, setMe] = useState(null);
   const [msg, setMsg] = useState("");
   useEffect(() => {
     if (!claim) return undefined;
@@ -171,17 +179,32 @@ export function CoachPanel({ tableId, claim }) {
     const poll = async () => {
       try {
         const res = await fetch(`tables/${tableId}/me?token=${encodeURIComponent(claim.token)}`);
-        if (res.ok && live) setStatus((await res.json()).coaching);
+        if (res.ok && live) setMe(await res.json());
       } catch (err) { /* next poll */ }
     };
     poll();
-    const timer = setInterval(poll, 2000);
+    const timer = setInterval(poll, 1500);
     return () => { live = false; clearInterval(timer); };
   }, [tableId, claim]);
   if (!claim || claim.mode !== "coach") return null;
+  const status = me && me.coaching;
+  const obs = me && me.observation;
   return (
     <section className="panel coach-panel">
       <h2>Coach your agent - seat {claim.seat + 1}</h2>
+      {obs && obs.hole_cards && obs.hole_cards.length > 0 && (
+        <div className="your-hand-row">
+          <div className="your-cards-visual">
+            {obs.hole_cards.map((c, idx) => (
+              <PlayingCard key={c} card={c} size="seat" delay={idx} />
+            ))}
+          </div>
+          <p className="your-cards">
+            Agent&apos;s cards: {obs.hole_cards.join(" ")}
+            {obs.board && obs.board.length > 0 ? ` | Board: ${obs.board.join(" ")}` : ""}
+          </p>
+        </div>
+      )}
       <p>Private. The table never hears this; your agent does, on its next decision. Try: play tight, fold more. Or: be aggressive, put pressure on.</p>
       <form onSubmit={async (e) => {
         e.preventDefault();

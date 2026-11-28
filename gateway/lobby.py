@@ -401,10 +401,9 @@ def lobby_handler(lobby):
             if claim is None:
                 raise Reject(401, "unknown claim token")
             data = {"seat": seat, "mode": claim["mode"], "name": claim["name"],
-                    "wallet": claim["wallet"]}
-            if claim["mode"] == "play":
-                data["observation"] = room.observe_for(seat)
-            else:
+                    "wallet": claim["wallet"],
+                    "observation": room.observe_for(seat)}
+            if claim["mode"] == "coach":
                 data["coaching"] = room.session.coaching_status(seat)
             return self.reply(200, data)
 
