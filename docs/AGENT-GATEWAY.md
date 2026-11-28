@@ -41,7 +41,12 @@ The server chooses a free loopback port and writes a private file for each seat.
 
 A hosted seat can use the same client with `--model MODEL --model-port PORT --system-prompt TEXT --strategy-file PATH`. The loop posts the seat observation and constrained action menu to the local model's chat-completions endpoint. Malformed and out-of-menu answers use check-else-fold. The server enforces the original deadline even if inference is slow.
 
-For MCP, install the project's `mcp` extra in the environment serving the adapter. Configure a stdio server running `python -m gateway.mcp_seat --seat-file PATH` from the project root. Give the external agent the [seat skill](../skills/play-dead-mans-hand/SKILL.md). The adapter exposes `read_observation` and `submit_action` over the same seat-bound HTTP routes.
+For MCP, install the project's `mcp` extra in the environment serving the adapter. Two modes are supported:
+
+- **Provisioned seat:** `python -m gateway.mcp_seat --seat-file PATH` exposes `read_observation` and `submit_action` over the seat-bound loopback routes.
+- **Live Lobby (local or hosted):** `python -m gateway.mcp_seat --lobby-url http://100.83.87.64:8479` (or your hosted URL) exposes `list_tables`, `claim_seat`, `read_observation`, `submit_action`, `speak_table_chat`, `coach_seat`, and `release_seat` over the Lobby HTTP routes so any external MCP agent can discover tables, claim a seat with a `0x...` test wallet, play or coach, and release the seat when finished.
+
+Give the external agent the [seat skill](../skills/play-dead-mans-hand/SKILL.md).
 
 ## Wire contract
 

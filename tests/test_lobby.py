@@ -107,3 +107,50 @@ def test_lobby_exposes_persona_names_and_bot_wallets(tmp_path):
     assert summary["names"] == ["Marrow (TAG)", "Vesper (LAG)"]
     assert summary["roles"] == ["model", "model"]
     assert "bot_wallets" in summary
+
+
+def test_mcp_lobby_server_lists_claims_speaks_and_releases(tmp_path):
+    import asyncio
+    from gateway.mcp_seat import build_lobby_server
+
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False)
+    room = lobby.rooms[1]
+
+    def fake_http(_base, method, path, body=None):
+        if method == "GET" and path == "/lobby.json":
+            return lobby.summary()
+        if method == "POST" and path.startswith("/tables/1/claim"):
+            return room.claim(body["seat"], body["mode"], body["name"], body["wallet"])
+        if method == "GET" and path.startswith("/tables/1/me"):
+            token = path.split("token=")[1]
+            seat, claim = room.claim_for_token(token)
+            return {"seat": seat, "mode": claim["mode"], "observation": room.observe_for(seat)}
+        if method == "POST" and path.startswith("/tables/1/table-chat"):
+            return room.post_table_chat(body["token"], body["text"])
+        if method == "POST" and path.startswith("/tables/1/release"):
+            return room.release(body["token"])
+        raise AssertionError((method, path))
+
+    server = build_lobby_server("http://127.0.0.1:8479", http_call=fake_http)
+
+    async def exercise():
+        def parse(res):
+            return res[1] if isinstance(res, tuple) else json.loads(res[0].text)
+
+        tools = {t.name for t in await server.list_tools()}
+        assert {"list_tables", "claim_seat", "read_observation", "submit_action",
+                "speak_table_chat", "coach_seat", "release_seat"} <= tools
+        tables = parse(await server.call_tool("list_tables", {}))
+        assert len(tables["tables"]) == 1
+        claimed = parse(await server.call_tool("claim_seat", {
+            "table_id": 1, "seat": 0, "name": "MCPBot", "wallet": WALLET, "mode": "play",
+        }))
+        assert claimed["seat"] == 0 and "token" not in claimed
+        obs = parse(await server.call_tool("read_observation", {}))
+        assert obs["seat"] == 0
+        spoke = parse(await server.call_tool("speak_table_chat", {"text": "MCP agent seated."}))
+        assert spoke["accepted"] is True
+        rel = parse(await server.call_tool("release_seat", {}))
+        assert rel == {"released": 0}
+
+    asyncio.run(exercise())
