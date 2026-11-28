@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from gateway.auth_session import get_session
 from gateway.server import handler_for
 from gateway.session import Reject, Session
 from gateway.spectator import APP_DIR, ASSET_TYPES, PAGE_POLICY, STATIC, LiveSource
@@ -506,9 +507,13 @@ def lobby_handler(lobby):
                         return self.reply(200, room.post_spectator_chat(
                             body.get("name"), body.get("text")))
                     if route == "claim":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
                         return self.reply(200, room.claim(
                             body.get("seat"), body.get("mode"),
-                            body.get("name"), body.get("wallet")))
+                            body.get("name"), session.address))
                     token = body.get("token")
                     if route == "release":
                         return self.reply(200, room.release(token))
