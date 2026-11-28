@@ -98,7 +98,7 @@ class BaseSepoliaLobbyBridge:
         wei = int(self._w3.eth.get_balance(checksum))
         chips = int(self._chips.functions.balanceOf(checksum).call())
         registered = bool(self._chips.functions.registered(checksum).call())
-        seated = bool(self._escrow.functions.seated(checksum).call()) if hasattr(self._escrow.functions, "seated") else False
+        seated = bool(self._escrow.functions.isSeated(checksum).call())
         info = {
             "network": "base-sepolia",
             "chain_id": EXPECTED_CHAIN_ID,
@@ -188,8 +188,7 @@ class BaseSepoliaLobbyBridge:
             chain.add_signer(key)
             wallets.append(addr)
             names.append(name)
-            if hasattr(escrow.functions, "seated") and escrow.functions.seated(addr).call():
-                raise RuntimeError(f"{name} is already seated in another escrow table")
+            # Allow multiple concurrent tables per wallet on TableEscrow; only check chip balance.
             bal = int(chips.functions.balanceOf(addr).call())
             if bal == 0:
                 rec = chain.transact(f"faucet refill: {name}", chips, "refill", sender=addr)
@@ -240,7 +239,7 @@ class BaseSepoliaLobbyBridge:
         assert sum(payouts) == 2 * buy_in
         settle_rec = chain.transact(
             "settle: lobby escrow test hand",
-            escrow, "settle", table_bytes, hand_bytes, wallets, payouts,
+            escrow, "settle", hand_bytes, table_bytes, wallets, payouts,
             sender=house,
         )
 
