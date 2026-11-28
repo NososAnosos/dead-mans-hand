@@ -72,9 +72,13 @@ class BaseSepoliaLobbyBridge:
         self._chips_addr = Web3.to_checksum_address(self._deployment["contracts"]["DeadMansHandChips"]["address"])
         self._escrow_addr = Web3.to_checksum_address(self._deployment["contracts"]["TableEscrow"]["address"])
         self._explorer = self._deployment.get("explorer", "https://sepolia.basescan.org").rstrip("/")
-        chips_abi = json.loads((ROOT / "deployments" / "abi" / "DeadMansHandChips.json").read_text(encoding="utf-8"))
+        raw_chips = json.loads((ROOT / "deployments" / "abi" / "DeadMansHandChips.json").read_text(encoding="utf-8"))
+        chips_abi = raw_chips["abi"] if isinstance(raw_chips, dict) else raw_chips
+        raw_escrow = json.loads((ROOT / "deployments" / "abi" / "TableEscrow.json").read_text(encoding="utf-8"))
+        escrow_abi = raw_escrow["abi"] if isinstance(raw_escrow, dict) else raw_escrow
         self._w3 = Web3(Web3.HTTPProvider(self.rpc_url, request_kwargs={"timeout": 10}))
         self._chips = self._w3.eth.contract(address=self._chips_addr, abi=chips_abi)
+        self._escrow = self._w3.eth.contract(address=self._escrow_addr, abi=escrow_abi)
 
     @property
     def escrow_enabled(self) -> bool:
@@ -94,7 +98,7 @@ class BaseSepoliaLobbyBridge:
         wei = int(self._w3.eth.get_balance(checksum))
         chips = int(self._chips.functions.balanceOf(checksum).call())
         registered = bool(self._chips.functions.registered(checksum).call())
-        seated = bool(self._chips.functions.seated(checksum).call())
+        seated = bool(self._escrow.functions.seated(checksum).call()) if hasattr(self._escrow.functions, "seated") else False
         info = {
             "network": "base-sepolia",
             "chain_id": EXPECTED_CHAIN_ID,
@@ -184,7 +188,7 @@ class BaseSepoliaLobbyBridge:
             chain.add_signer(key)
             wallets.append(addr)
             names.append(name)
-            if chips.functions.seated(addr).call():
+            if hasattr(escrow.functions, "seated") and escrow.functions.seated(addr).call():
                 raise RuntimeError(f"{name} is already seated in another escrow table")
             bal = int(chips.functions.balanceOf(addr).call())
             if bal == 0:
