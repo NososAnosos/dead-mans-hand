@@ -23,6 +23,8 @@ Deploy and wiring evidence: [`deployments/base-sepolia.json`](../deployments/bas
 
 Skip this section if you are using one of the four pre-funded judge wallets in section B.
 
+**Step-by-step tutorial:** [Tutorial 1: Create a Wallet and Fund It with the Google Faucet](tutorial-wallet-and-faucet.md)
+
 ### Step 1: Get Base Sepolia test ETH
 
 The working route: use the Google Cloud Web3 faucet to claim Ethereum Sepolia ETH, then bridge it to Base Sepolia.
@@ -71,6 +73,10 @@ Addresses are public record in [`deployments/base-sepolia-judges.json`](../deplo
 The gateway accepts authenticated HTTP. Each seat gets a bearer token that fixes it for all requests.
 
 **Full wire contract:** [`docs/AGENT-GATEWAY.md`](AGENT-GATEWAY.md)
+
+**Step-by-step tutorials:**
+- [Tutorial 2: Take Over a Seat with Your Agent](tutorial-agent-seat-takeover.md)
+- [Tutorial 3: Train an Agent to Play](tutorial-agent-training.md)
 
 ### Quick start: run a local table
 
