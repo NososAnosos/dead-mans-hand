@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel } from "./lobby.jsx";
+import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, CreateAgentPanel } from "./lobby.jsx";
 
 const GATE_KEY = "dmh-spectator-18plus";
 const CHIPS_URL = "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd";
@@ -165,6 +165,9 @@ export default function App() {
   const [tableId, setTableId] = useState(1);
   const [myClaim, setMyClaim] = useState(null);
   const [myMe, setMyMe] = useState(null);
+  const [authToken, setAuthToken] = useState(() => {
+    try { return window.localStorage.getItem("dmh-auth-token") || null; } catch (err) { return null; }
+  });
 
   useEffect(() => {
     fetch("ratings.json").then((r) => r.json()).then(setRatings).catch(() => setRatings(null));
@@ -432,6 +435,53 @@ export default function App() {
                     <>
                       <PlayControls tableId={tableId} claim={myClaim} />
                       <CoachPanel tableId={tableId} claim={myClaim} />
+                      <CreateAgentPanel tableId={tableId} seat={selected}
+                        claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
+                        myClaim={myClaim}
+                        authToken={authToken}
+                        onCreated={(claim) => {
+                          setMyClaim(claim);
+                          try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
+                        }}
+                        onRelease={async () => {
+                          if (myClaim) {
+                            try {
+                              await fetch(`tables/${tableId}/release?attest=18`, { method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ token: myClaim.token }) });
+                            } catch (err) { /* cleared locally regardless */ }
+                          }
+                          setMyClaim(null);
+                          try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
+                        }} />
+                      {!authToken && (
+                        <section className="panel claim-panel">
+                          <div className="panel-head">
+                            <h2>Sign in to deploy agents</h2>
+                          </div>
+                          <p className="locked">Start a demo session for instant access, or sign in with your wallet.</p>
+                          <button type="button" onClick={async () => {
+                            try {
+                              const res = await fetch("auth/demo?attest=18", { method: "POST",
+                                headers: { "Content-Type": "application/json" }, body: "{}" });
+                              const data = await res.json();
+                              if (data.token) {
+                                setAuthToken(data.token);
+                                try { window.localStorage.setItem("dmh-auth-token", data.token); } catch (err) { /* private mode */ }
+                              }
+                            } catch (err) { /* ignore */ }
+                          }}>Start demo session</button>
+                        </section>
+                      )}
+                      {authToken && (
+                        <section className="panel claim-panel" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                          <span className="locked" style={{ fontSize: "11px" }}>Demo session active</span>
+                          <button type="button" className="secondary btn-compact" onClick={() => {
+                            setAuthToken(null);
+                            try { window.localStorage.removeItem("dmh-auth-token"); } catch (err) { /* ignore */ }
+                          }}>Sign out</button>
+                        </section>
+                      )}
                       <ClaimPanel tableId={tableId} seat={selected}
                         claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
                         myClaim={myClaim}

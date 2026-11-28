@@ -36,6 +36,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from gateway.auth_session import get_session
+from gateway.auth_session import create_demo_session as _create_demo_session
+from gateway.auth_session import create_wallet_session as _create_wallet_session
+from gateway.siwe import SiweError, build_message as _siwe_build_message
 from gateway.live_stats import record_hand as _record_hand
 from gateway.server import handler_for
 from gateway.session import Reject, Session
@@ -94,6 +97,7 @@ class Room:
         self.spec_seq = 0
         self.bots = bots
         self.procs = {}
+        self.user_procs = {}      # seat -> Popen for visitor-spawned agents (create-agent route)
         self.seat_dir = lobby.state_dir / f"table-{table_id}"
         self.source = LiveSource(self.session, names=self.names, status_dir=self.seat_dir)
         self.gateway = None
@@ -255,9 +259,80 @@ class Room:
             raise Reject(401, "unknown claim token")
         del self.claims[seat]
         self.lobby.audit(self.id, "release", seat=seat, mode=claim["mode"], name=claim["name"])
+        # Kill any visitor-spawned agent process for this seat before releasing.
+        self._kill_user_agent(seat)
         if claim["mode"] == "play":
             self.spawn_bot(seat)
         return {"released": seat}
+
+    def create_agent(self, seat, persona_name, model, model_port, strategy_file, session):
+        """Claim a seat in play mode and spawn gateway.agent as a subprocess.
+
+        Parameters
+        ----------
+        seat:          int   - 0-based seat index
+        persona_name:  str   - display name for the agent (1-40 chars)
+        model:         str   - model ID for the LLM endpoint, or "" for the reference agent
+        model_port:    int   - local model server port (default 18440)
+        strategy_file: str   - optional path to a strategy text file, or "" / None
+        session:       AuthSession - validated caller session (wallet or demo)
+        """
+        if model_port is None:
+            model_port = 18440
+        if not isinstance(model_port, int) or not 1 <= model_port <= 65535:
+            raise Reject(400, "model_port must be an integer between 1 and 65535")
+
+        # claim() validates seat, name, wallet, and mode; raises Reject on failure.
+        result = self.claim(seat, "play", persona_name, session.address,
+                            is_demo=session.is_demo)
+
+        # Spawn the visitor-controlled gateway.agent.
+        cmd = [
+            sys.executable, "-m", "gateway.agent",
+            "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
+            "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
+            "--chat", "--name", persona_name,
+            "--seat-names", *self.names,
+        ]
+        if model:
+            cmd.extend(["--model", model, "--model-port", str(model_port)])
+        if strategy_file:
+            cmd.extend(["--strategy-file", strategy_file])
+        if not model:
+            # Reference agent (no --model flag): use house role.
+            cmd.extend(["--role", "house"])
+
+        proc = subprocess.Popen(
+            cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.user_procs[seat] = proc
+
+        self.lobby.audit(
+            self.id, "create-agent",
+            seat=seat, persona=persona_name,
+            model=model or "(reference)",
+            model_port=model_port,
+            strategy_file=strategy_file or "",
+            address=session.address,
+            is_demo=session.is_demo,
+        )
+        return {
+            "token": result["token"],
+            "seat": seat,
+            "mode": "play",
+            "persona": persona_name,
+            "model": model or "",
+            "model_port": model_port,
+            "strategy_file": strategy_file or "",
+            "table_full": result["table_full"],
+            "new_table": result["new_table"],
+        }
+
+    def _kill_user_agent(self, seat):
+        """Terminate and reap the visitor-spawned agent process for *seat*, if any."""
+        proc = self.user_procs.pop(seat, None)
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
     # -- human play --------------------------------------------------------
 
@@ -427,6 +502,12 @@ def lobby_handler(lobby):
                                             "tables": len(lobby.rooms)})
                 if path == "/lobby.json":
                     return self.reply(200, lobby.summary())
+                if path == "/auth/siwe-nonce":
+                    address = parse_qs(urlsplit(self.path).query).get("address", [""])[0]
+                    if not address.startswith("0x") or len(address) != 42:
+                        raise Reject(400, "address must be a 0x Ethereum address")
+                    message, nonce = _siwe_build_message(address)
+                    return self.reply(200, {"message": message, "nonce": nonce})
                 if path == "/chain/status":
                     if lobby.chain_bridge is None:
                         return self.reply(200, {"enabled": False, "receipts": []})
@@ -546,6 +627,24 @@ def lobby_handler(lobby):
                 body = self.read_body()
                 if not isinstance(body, dict):
                     raise Reject(400, "expected a JSON object")
+                if path == "/auth/demo":
+                    try:
+                        sess = _create_demo_session()
+                    except KeyError as err:
+                        raise Reject(503, f"demo wallet not configured: {err}") from None
+                    return self.reply(200, {"token": sess.token, "address": sess.address,
+                                            "is_demo": True})
+                if path == "/auth/siwe-verify":
+                    message = body.get("message", "")
+                    signature = body.get("signature", "")
+                    if not isinstance(message, str) or not isinstance(signature, str):
+                        raise Reject(400, "message and signature must be strings")
+                    try:
+                        sess = _create_wallet_session(message, signature)
+                    except SiweError as err:
+                        raise Reject(401, f"SIWE verification failed: {err}") from None
+                    return self.reply(200, {"token": sess.token, "address": sess.address,
+                                            "is_demo": False})
                 if path == "/tables":
                     return self.reply(200, {"table": lobby.spawn_table()})
                 if path == "/chain/escrow-test":
@@ -584,6 +683,24 @@ def lobby_handler(lobby):
                             body.get("seat"), body.get("mode"),
                             body.get("name"), session.address,
                             is_demo=session.is_demo))
+                    if route == "create-agent":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        raw_port = body.get("model_port", 18440)
+                        if raw_port is None:
+                            raw_port = 18440
+                        if not isinstance(raw_port, int):
+                            raise Reject(400, "model_port must be an integer")
+                        return self.reply(200, room.create_agent(
+                            seat=body.get("seat"),
+                            persona_name=body.get("persona_name", ""),
+                            model=body.get("model", "") or "",
+                            model_port=raw_port,
+                            strategy_file=body.get("strategy_file", "") or "",
+                            session=session,
+                        ))
                     token = body.get("token")
                     if route == "release":
                         return self.reply(200, room.release(token))

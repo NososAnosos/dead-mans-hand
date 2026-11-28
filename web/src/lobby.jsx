@@ -344,6 +344,126 @@ export function SpectatorChat({ tableId }) {
   );
 }
 
+export function CreateAgentPanel({ tableId, seat, claimInfo, myClaim, authToken, onCreated, onRelease }) {
+  const [personaName, setPersonaName] = useState("");
+  const [model, setModel] = useState("");
+  const [modelPort, setModelPort] = useState(18440);
+  const [strategyFile, setStrategyFile] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (seat === null || seat === undefined) return null;
+
+  // Show release controls if this seat is already claimed by our agent.
+  if (myClaim && myClaim.seat === seat && myClaim.via === "create-agent") {
+    return (
+      <section className="panel claim-panel">
+        <div className="panel-head">
+          <h2>Agent at seat {seat + 1}</h2>
+          <span className="count-pill">RUNNING</span>
+        </div>
+        <dl className="config-grid">
+          <dt>Persona</dt><dd>{myClaim.persona}</dd>
+          <dt>Model</dt><dd>{myClaim.model || "(reference)"}</dd>
+          {myClaim.model && <><dt>Port</dt><dd>{myClaim.model_port}</dd></>}
+          {myClaim.strategy_file && <><dt>Strategy</dt><dd>{myClaim.strategy_file}</dd></>}
+        </dl>
+        <button type="button" className="secondary" onClick={onRelease}>Stop agent and release seat</button>
+      </section>
+    );
+  }
+
+  // If the seat is already claimed (by someone else or in another mode), show that.
+  if (claimInfo) {
+    return (
+      <section className="panel claim-panel">
+        <h2>Seat {seat + 1} - claimed</h2>
+        <p>{claimInfo.name} ({claimInfo.mode})</p>
+      </section>
+    );
+  }
+
+  if (!authToken) {
+    return (
+      <section className="panel claim-panel">
+        <div className="panel-head">
+          <h2>Deploy agent to seat {seat + 1}</h2>
+        </div>
+        <p className="locked">Sign in with a wallet or start a demo session to deploy an agent.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="panel claim-panel">
+      <div className="panel-head">
+        <h2>Deploy agent to seat {seat + 1}</h2>
+        <span className="lab-tag">AGENT DEPLOY</span>
+      </div>
+      <form onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setMsg("");
+        try {
+          const got = await post(
+            `tables/${tableId}/create-agent?attest=18`,
+            {
+              auth_token: authToken,
+              seat,
+              persona_name: personaName,
+              model: model || "",
+              model_port: modelPort || 18440,
+              strategy_file: strategyFile || "",
+            }
+          );
+          onCreated({
+            ...got,
+            via: "create-agent",
+            persona: personaName,
+            model: model || "",
+            model_port: modelPort || 18440,
+            strategy_file: strategyFile || "",
+          });
+          setMsg("Agent deployed and seated.");
+        } catch (err) {
+          setMsg(err.message);
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <label>Seat persona name
+          <input value={personaName} maxLength={40} required
+            placeholder="e.g. Reaper-9000"
+            onChange={(e) => setPersonaName(e.target.value)} />
+        </label>
+        <label>
+          Model ID <span className="locked" style={{ display: "inline" }}>(leave empty for reference agent)</span>
+          <input value={model} maxLength={120}
+            placeholder="e.g. gpt-4o-mini  or  llama3"
+            onChange={(e) => setModel(e.target.value)} />
+        </label>
+        <label>Model port
+          <input value={modelPort} type="number" min={1} max={65535}
+            onChange={(e) => setModelPort(Number(e.target.value))} />
+        </label>
+        <label>Strategy file path <span className="locked" style={{ display: "inline" }}>(optional)</span>
+          <input value={strategyFile} maxLength={240}
+            placeholder="/path/to/strategy.txt"
+            onChange={(e) => setStrategyFile(e.target.value)} />
+        </label>
+        <p className="locked">
+          Your agent runs server-side, connecting through the same gateway as all other agents.
+          Chips are play-money practice stacks only - no real value.
+        </p>
+        <button type="submit" disabled={busy}>
+          {busy ? "Deploying..." : "Deploy agent"}
+        </button>
+        {msg && <p className="form-status" role="status">{msg}</p>}
+      </form>
+    </section>
+  );
+}
+
 export function EscrowPanel() {
   const [status, setStatus] = useState(null);
   const [seatA, setSeatA] = useState(0);
