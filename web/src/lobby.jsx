@@ -43,7 +43,22 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, onClaimed, onRel
   const [mode, setMode] = useState("play");
   const [name, setName] = useState("");
   const [wallet, setWallet] = useState("");
+  const [walletCheck, setWalletCheck] = useState(null);
   const [msg, setMsg] = useState("");
+  useEffect(() => {
+    const trimmed = wallet.trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(trimmed)) {
+      setWalletCheck(null);
+      return undefined;
+    }
+    let live = true;
+    setWalletCheck({ loading: true });
+    fetch(`chain/wallet?address=${encodeURIComponent(trimmed)}`)
+      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => { if (live) setWalletCheck(ok ? d : { error: d.error || "lookup failed" }); })
+      .catch(() => { if (live) setWalletCheck(null); });
+    return () => { live = false; };
+  }, [wallet]);
   if (seat === null || seat === undefined) return null;
   if (myClaim && myClaim.seat === seat) {
     return (
@@ -94,6 +109,24 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, onClaimed, onRel
         <label>Your test wallet (0x...)
           <input value={wallet} required placeholder="0x..." onChange={(e) => setWallet(e.target.value)} />
         </label>
+        {walletCheck && (
+          <div className="wallet-check-box">
+            {walletCheck.loading ? (
+              <span>Checking Base Sepolia...</span>
+            ) : walletCheck.error ? (
+              <span className="num-bad">{walletCheck.error}</span>
+            ) : (
+              <>
+                <span className="num-good">Base Sepolia: {walletCheck.chips} chips | {walletCheck.eth} ETH</span>
+                {walletCheck.registered ? (
+                  <span className="wallet-tag">faucet registered</span>
+                ) : (
+                  <a href={walletCheck.faucet_url} rel="noopener noreferrer">Claim 100 free chips</a>
+                )}
+              </>
+            )}
+          </div>
+        )}
         <p className="locked">The wallet binds this seat to you. Chips here are practice stacks; a funded buy-in runs through the escrow path, not this claim.</p>
         <button type="submit">{mode === "play" ? "Take seat and play" : "Take seat and coach"}</button>
         {msg && <p className="form-status" role="status">{msg}</p>}
@@ -307,6 +340,141 @@ export function SpectatorChat({ tableId }) {
         </label>
         <button type="submit">Post to gallery</button>
       </form>
+    </section>
+  );
+}
+
+export function EscrowPanel() {
+  const [status, setStatus] = useState(null);
+  const [seatA, setSeatA] = useState(0);
+  const [seatB, setSeatB] = useState(1);
+  const [buyIn, setBuyIn] = useState(50);
+  const [running, setRunning] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const load = async (refresh = false) => {
+    try {
+      const res = await fetch(refresh ? "chain/status?refresh=1" : "chain/status");
+      if (res.ok) setStatus(await res.json());
+    } catch (err) { /* chain bridge optional */ }
+  };
+
+  useEffect(() => { load(false); }, []);
+
+  if (!status || !status.enabled) return null;
+  const bots = status.bots || [];
+
+  const runHand = async (e) => {
+    e.preventDefault();
+    setRunning(true);
+    setMsg("Submitting Base Sepolia approve + seat deposits, playing hand, and settling on-chain...");
+    try {
+      const receipt = await post("chain/escrow-test?attest=18", {
+        seat_a: Number(seatA),
+        seat_b: Number(seatB),
+        buy_in: Number(buyIn),
+      });
+      setMsg(`Settled on Base Sepolia! tx ${receipt.settle_tx.slice(0, 12)}...`);
+      await load(false);
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <section className="panel-wide escrow-panel" aria-labelledby="escrow-title">
+      <div className="panel-head">
+        <h2 id="escrow-title">Base Sepolia escrow - live testnet deposits &amp; settlement</h2>
+        <button type="button" className="secondary btn-compact" onClick={() => load(true)} disabled={running}>
+          Refresh on-chain balances
+        </button>
+      </div>
+      <div className="escrow-grid">
+        <div className="escrow-bots">
+          <h3>Bot wallets (chain {status.chain_id})</h3>
+          <table className="ratings-table">
+            <thead>
+              <tr>
+                <th>Seat</th>
+                <th>Persona</th>
+                <th>Wallet</th>
+                <th>On-chain chips</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bots.map((b) => (
+                <tr key={b.address}>
+                  <td>S{b.seat + 1}</td>
+                  <td><strong>{b.name}</strong></td>
+                  <td>
+                    <a href={b.url} rel="noopener noreferrer">
+                      {b.address.slice(0, 6)}...{b.address.slice(-4)}
+                    </a>
+                  </td>
+                  <td className="num-good">{b.chips}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="escrow-runner">
+          <h3>Test live on-chain deposit + settlement</h3>
+          <p className="locked">
+            Deposits real Base Sepolia testnet chips from two bot wallets into TableEscrow, plays one Phase 1 engine hand, and settles zero-sum on-chain.
+          </p>
+          {status.escrow_test_enabled ? (
+            <form onSubmit={runHand} className="escrow-form">
+              <div className="escrow-selects">
+                <label>Seat A
+                  <select value={seatA} onChange={(e) => setSeatA(Number(e.target.value))}>
+                    {bots.map((b) => <option key={b.seat} value={b.seat}>S{b.seat + 1} {b.name}</option>)}
+                  </select>
+                </label>
+                <label>Seat B
+                  <select value={seatB} onChange={(e) => setSeatB(Number(e.target.value))}>
+                    {bots.map((b) => <option key={b.seat} value={b.seat}>S{b.seat + 1} {b.name}</option>)}
+                  </select>
+                </label>
+                <label>Buy-in (chips)
+                  <input type="number" min={10} max={100} value={buyIn} onChange={(e) => setBuyIn(Number(e.target.value))} />
+                </label>
+              </div>
+              <button type="submit" disabled={running || seatA === seatB}>
+                {running ? "Settling on Base Sepolia..." : "Run live Base Sepolia escrow hand"}
+              </button>
+              {msg && <p className="form-status" role="status">{msg}</p>}
+            </form>
+          ) : (
+            <p className="locked">Read-only mode (no local signer keys configured).</p>
+          )}
+        </div>
+      </div>
+
+      {status.receipts && status.receipts.length > 0 && (
+        <div className="escrow-receipts">
+          <h3>Recent Base Sepolia settlement receipts</h3>
+          <ul>
+            {status.receipts.slice().reverse().map((r) => (
+              <li key={r.settle_tx}>
+                <span className="num-good">
+                  {r.seats.map((s) => `${s.name}: ${s.payout} (${s.net >= 0 ? "+" : ""}${s.net})`).join(" vs ")}
+                </span>
+                {" | "}
+                <a href={r.settle_url} rel="noopener noreferrer">settle tx {r.settle_tx.slice(0, 10)}...</a>
+                {r.deposit_txs && r.deposit_txs.map((d, idx) => (
+                  <span key={d.seat_tx}>
+                    {" | "}
+                    <a href={d.seat_url} rel="noopener noreferrer">deposit {idx + 1}</a>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

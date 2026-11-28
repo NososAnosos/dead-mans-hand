@@ -258,7 +258,8 @@ class Room:
 
 class Lobby:
     def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True,
-                 model=None, model_port=18933, personas=None, fast=False):
+                 model=None, model_port=18933, personas=None, fast=False,
+                 chain_bridge=None):
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.seats = seats
@@ -270,6 +271,7 @@ class Lobby:
         self.personas = list(personas) if personas else None
         self.fast = fast
         self.bot_wallets = _load_bot_wallets()
+        self.chain_bridge = chain_bridge
         self.rooms = {}
         self._next_id = 1
         self.audit_log = []
@@ -355,6 +357,21 @@ def lobby_handler(lobby):
                                             "tables": len(lobby.rooms)})
                 if path == "/lobby.json":
                     return self.reply(200, lobby.summary())
+                if path == "/chain/status":
+                    if lobby.chain_bridge is None:
+                        return self.reply(200, {"enabled": False, "receipts": []})
+                    refresh = parse_qs(urlsplit(self.path).query).get("refresh", [""])[0] == "1"
+                    return self.reply(200, {"enabled": True, **lobby.chain_bridge.status(refresh_bots=refresh)})
+                if path == "/chain/wallet":
+                    if lobby.chain_bridge is None:
+                        raise Reject(503, "Base Sepolia chain bridge not enabled")
+                    addr = parse_qs(urlsplit(self.path).query).get("address", [""])[0]
+                    try:
+                        return self.reply(200, lobby.chain_bridge.check_wallet(addr))
+                    except ValueError as err:
+                        raise Reject(400, str(err)) from None
+                    except Exception as err:
+                        raise Reject(502, f"Base Sepolia RPC error: {err}") from None
                 if path == "/ratings.json" or path in STATIC:
                     name, kind = STATIC[path] if path in STATIC else (
                         "spectator/ratings.json", "application/json")
@@ -461,6 +478,26 @@ def lobby_handler(lobby):
                     raise Reject(400, "expected a JSON object")
                 if path == "/tables":
                     return self.reply(200, {"table": lobby.spawn_table()})
+                if path == "/chain/escrow-test":
+                    if lobby.chain_bridge is None:
+                        raise Reject(503, "Base Sepolia chain bridge not enabled")
+                    seat_a = body.get("seat_a", 0)
+                    seat_b = body.get("seat_b", 1)
+                    buy_in = body.get("buy_in", 100)
+                    if not (type(seat_a) is int and type(seat_b) is int and type(buy_in) is int):
+                        raise Reject(400, "seat_a, seat_b and buy_in must be integers")
+                    try:
+                        receipt = lobby.chain_bridge.run_escrow_test_hand(
+                            seat_a=seat_a, seat_b=seat_b, buy_in=buy_in,
+                        )
+                    except ValueError as err:
+                        raise Reject(400, str(err)) from None
+                    except RuntimeError as err:
+                        raise Reject(429 if "cooldown" in str(err) else 409, str(err)) from None
+                    except Exception as err:
+                        raise Reject(502, f"Base Sepolia escrow tx failed: {err}") from None
+                    lobby.audit(0, "escrow-test", settle_tx=receipt["settle_tx"], buy_in=receipt["buy_in"])
+                    return self.reply(200, receipt)
                 parts = [p for p in path.split("/") if p]
                 if len(parts) == 3 and parts[0] == "tables":
                     room = self.room(int(parts[1]) if parts[1].isdigit() else -1)
@@ -516,9 +553,17 @@ def main():
         from scripts.run_hydrogen_table import PERSONAS
         personas = PERSONAS
 
+    chain_bridge = None
+    try:
+        from escrow.lobby_chain import BaseSepoliaLobbyBridge
+        chain_bridge = BaseSepoliaLobbyBridge(state_dir=args.state_dir)
+    except Exception:
+        chain_bridge = None
+
     lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
                   seconds=args.seconds, bots=True, model=args.model,
-                  model_port=args.model_port, personas=personas, fast=args.fast)
+                  model_port=args.model_port, personas=personas, fast=args.fast,
+                  chain_bridge=chain_bridge)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))

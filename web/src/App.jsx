@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { LobbyBar, ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat } from "./lobby.jsx";
+import { LobbyBar, ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel } from "./lobby.jsx";
 
 const GATE_KEY = "dmh-spectator-18plus";
 const CHIPS_URL = "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd";
@@ -459,6 +459,8 @@ export default function App() {
           </section>
         </main>
       )}
+
+      {inLobby && <EscrowPanel />}
 
       <section className="ratings panel-wide" aria-labelledby="ratings-title">
         <div className="panel-head">
