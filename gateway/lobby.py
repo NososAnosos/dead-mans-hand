@@ -36,6 +36,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from gateway.auth_session import get_session
+from gateway.live_stats import record_hand as _record_hand
 from gateway.server import handler_for
 from gateway.session import Reject, Session
 from gateway.spectator import APP_DIR, ASSET_TYPES, PAGE_POLICY, STATIC, LiveSource
@@ -99,14 +100,79 @@ class Room:
         if bots:
             self._start_gateway()
 
+    # -- live stats hook -------------------------------------------------
+
+    def _drain_new_records(self, prev_ref) -> None:
+        """Call record_hand for each newly settled hand.
+
+        *prev_ref* is either a plain ``int`` (for the fast-mode call from
+        ``act_for``) or a mutable ``[int]`` cell (for the persistent counter
+        kept by ``service_actions``).  Using a cell means the loop never
+        re-processes the same record even if ``_drain_new_records`` fires
+        many times without new records arriving.
+
+        Hook points:
+          - service_actions() after session.tick(): catches every
+            bot-driven settlement and timeout-driven completions.
+          - act_for() after session.submit(): catches fast-mode
+            human-triggered settlements where tick() fires late.
+        """
+        if isinstance(prev_ref, list):
+            prev_count = prev_ref[0]
+        else:
+            prev_count = int(prev_ref)
+
+        with self.session.lock:
+            new_records = list(self.session.records[prev_count:])
+            current_count = len(self.session.records)
+
+        if not new_records:
+            return
+
+        for record in new_records:
+            settled_event = next(
+                (ev for ev in record["history"] if ev["type"] == "settled"),
+                None,
+            )
+            if settled_event is None:
+                continue
+            awards = settled_event.get("awards", {})
+            settled_stacks = settled_event.get("stacks", [])
+            deal_event = next(
+                (ev for ev in record["history"] if ev["type"] == "deal"),
+                None,
+            )
+            deal_stacks = deal_event["stacks"] if deal_event else []
+            for seat, claim in list(self.claims.items()):
+                wallet = claim["wallet"]
+                is_demo = claim.get("is_demo", False)
+                if isinstance(deal_stacks, list) and isinstance(settled_stacks, list):
+                    stack_before = deal_stacks[seat] if seat < len(deal_stacks) else 0
+                    stack_after = settled_stacks[seat] if seat < len(settled_stacks) else 0
+                    delta = stack_after - stack_before
+                else:
+                    delta = 0
+                won = int(awards.get(seat, 0)) > 0
+                try:
+                    _record_hand(wallet, is_demo, delta, won)
+                except Exception:
+                    pass  # never crash the lobby over a stats write
+
+        # Advance the persistent counter so the next call starts after these records.
+        if isinstance(prev_ref, list):
+            prev_ref[0] = current_count
+
     # -- bot fleet ------------------------------------------------------
 
     def _start_gateway(self):
         session = self.session
+        room = self
+        last_drained = [0]  # mutable cell: last records index drained into live_stats
 
         class TableServer(ThreadingHTTPServer):
             def service_actions(self):
                 session.tick()
+                room._drain_new_records(last_drained)
 
         self.seat_dir.mkdir(mode=0o700, parents=True)
         self.gateway = TableServer(("127.0.0.1", 0), handler_for(session, self.tokens))
@@ -149,7 +215,7 @@ class Room:
 
     # -- claims ----------------------------------------------------------
 
-    def claim(self, seat, mode, name, wallet):
+    def claim(self, seat, mode, name, wallet, *, is_demo=False):
         if mode not in ("play", "coach"):
             raise Reject(400, "mode must be play or coach")
         if type(seat) is not int or not 0 <= seat < self.seats:
@@ -163,7 +229,8 @@ class Room:
             raise Reject(400, "wallet must be a 0x test-wallet address")
         token = secrets.token_urlsafe(32)
         self.claims[seat] = {"mode": mode, "name": name.strip(), "wallet": wallet,
-                             "token_hash": _hash(token), "at": time.time()}
+                             "token_hash": _hash(token), "at": time.time(),
+                             "is_demo": bool(is_demo)}
         if mode == "play":
             self.kill_bot(seat)
         self.lobby.audit(self.id, "claim", seat=seat, mode=mode,
@@ -208,7 +275,9 @@ class Room:
                 "action": action}
         if action in ("bet_to", "raise_to"):
             body["amount"] = amount
+        prev = len(self.session.records)
         result = self.session.submit(seat, body)
+        self._drain_new_records(prev)
         self.lobby.audit(self.id, "human-action", seat=seat, action=action, amount=amount)
         return result
 
@@ -513,7 +582,8 @@ def lobby_handler(lobby):
                             raise Reject(401, "a valid auth session token is required")
                         return self.reply(200, room.claim(
                             body.get("seat"), body.get("mode"),
-                            body.get("name"), session.address))
+                            body.get("name"), session.address,
+                            is_demo=session.is_demo))
                     token = body.get("token")
                     if route == "release":
                         return self.reply(200, room.release(token))

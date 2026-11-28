@@ -1,0 +1,22 @@
+{
+  "schema": "dmh.live-stats/1",
+  "updated_at": "2026-11-28T03:55:40Z",
+  "entries": [
+    {
+      "address": "0xDeAdBEefDeAdbeEFdeadbeEfDeAdbEEFdeadBEEF",
+      "hands_played": 3,
+      "hands_won": 3,
+      "net_chips": 60,
+      "last_played": 1795838140.1736095,
+      "is_demo_aggregate": false
+    },
+    {
+      "address": "0xC264eB236a7F251cb386FEacE6e4fBE6bb504063",
+      "hands_played": 3,
+      "hands_won": 0,
+      "net_chips": -60,
+      "last_played": 1795838140.1740184,
+      "is_demo_aggregate": true
+    }
+  ]
+}

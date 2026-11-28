@@ -58,6 +58,7 @@ STATIC = {
     "/": ("spectator/app/index.html", "text/html; charset=utf-8"),
     "/index.html": ("spectator/app/index.html", "text/html; charset=utf-8"),
     "/ratings.json": ("spectator/ratings.json", "application/json"),
+    "/live-stats.json": ("spectator/live-stats.json", "application/json"),
     "/docs/AGENT-GATEWAY.md": ("docs/AGENT-GATEWAY.md", "text/plain; charset=utf-8"),
     "/docs/SPECTATOR.md": ("docs/SPECTATOR.md", "text/plain; charset=utf-8"),
 }
