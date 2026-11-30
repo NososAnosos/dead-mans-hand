@@ -1,10 +1,11 @@
 """Lobby: seat claims (play and coach), isolated spectator chat, coaching."""
 
 import json
+from unittest.mock import patch
 
 import pytest
 
-from gateway.lobby import Lobby
+from gateway.lobby import Lobby, Room
 from gateway.session import Reject, Session
 
 WALLET = "0x" + "11" * 20
@@ -107,6 +108,24 @@ def test_lobby_exposes_persona_names_and_bot_wallets(tmp_path):
     assert summary["names"] == ["Marrow (TAG)", "Vesper (LAG)"]
     assert summary["roles"] == ["model", "model"]
     assert "bot_wallets" in summary
+
+
+def test_lobby_restart_with_existing_state_dir(tmp_path):
+    """A service restart reuses the state dir: stale seat dirs and seat
+    files must not crash startup (regression: mkdir without exist_ok and
+    O_EXCL seat files crashed the systemd restart path)."""
+    state = tmp_path / "state"
+    stale = state / "table-1"
+    stale.mkdir(parents=True)
+    (stale / "seat-0.json").write_text(json.dumps({"port": 1, "token": "stale"}))
+    with patch.object(Room, "spawn_bot"):
+        lobby = Lobby(state, seats=2, hands=2, seconds=100, bots=True)
+    try:
+        data = json.loads((stale / "seat-0.json").read_text())
+        assert data["token"] != "stale"
+        assert isinstance(data["port"], int) and data["port"] > 0
+    finally:
+        lobby.rooms[1].gateway.shutdown()
 
 
 def test_mcp_lobby_server_lists_claims_speaks_and_releases(tmp_path):

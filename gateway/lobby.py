@@ -178,13 +178,15 @@ class Room:
                 session.tick()
                 room._drain_new_records(last_drained)
 
-        self.seat_dir.mkdir(mode=0o700, parents=True)
+        self.seat_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.gateway = TableServer(("127.0.0.1", 0), handler_for(session, self.tokens))
         threading.Thread(target=self.gateway.serve_forever,
                          kwargs={"poll_interval": 0.05}, daemon=True).start()
         for i, token in enumerate(self.tokens):
             path = self.seat_dir / f"seat-{i}.json"
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            # O_TRUNC: a service restart reuses the state dir and must
+            # replace stale seat files (new port, new tokens).
+            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
                 json.dump({"port": self.gateway.server_port, "token": token}, f)
         for seat in range(self.seats):
             self.spawn_bot(seat)
