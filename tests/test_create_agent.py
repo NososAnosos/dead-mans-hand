@@ -247,6 +247,8 @@ class TestModelCommandLine:
     def test_model_command_line_includes_all_flags(self, lobby, demo_session):
         """When model, model_port, and strategy_file are set, all flags appear."""
         room = lobby.rooms[1]
+        strategy = lobby.strategies_dir / "strategy.txt"
+        strategy.write_text("play tight", encoding="utf-8")
         captured = {}
         def fake_popen(cmd, **kwargs):
             captured["cmd"] = cmd
@@ -260,15 +262,15 @@ class TestModelCommandLine:
                 persona_name="Specter",
                 model="gpt-4o-mini",
                 model_port=11434,
-                strategy_file="/tmp/strategy.txt",
+                strategy_file="strategy.txt",
                 session=demo_session,
             )
 
         cmd = captured["cmd"]
-        cmd_str = " ".join(cmd)
         assert "--model" in cmd and "gpt-4o-mini" in cmd
         assert "--model-port" in cmd and "11434" in cmd
-        assert "--strategy-file" in cmd and "/tmp/strategy.txt" in cmd
+        assert "--strategy-file" in cmd
+        assert str(strategy.resolve()) in cmd
         assert "--role" not in cmd
 
     def test_model_command_line_without_strategy(self, lobby, demo_session):
@@ -318,3 +320,50 @@ class TestModelCommandLine:
         cmd = captured["cmd"]
         idx = cmd.index("--model-port")
         assert cmd[idx + 1] == "18440"
+
+
+# ---------------------------------------------------------------------------
+# 5. strategy_file is confined to the lobby strategies directory
+# ---------------------------------------------------------------------------
+
+class TestStrategyFileConfinement:
+    def _create(self, room, session, strategy_file):
+        with patch("subprocess.Popen") as mock_popen:
+            mock_popen.return_value = MagicMock(poll=lambda: None)
+            return room.create_agent(
+                seat=0,
+                persona_name="Specter",
+                model="gpt-4o-mini",
+                model_port=11434,
+                strategy_file=strategy_file,
+                session=session,
+            )
+
+    def test_absolute_path_outside_strategies_rejected(self, lobby, demo_session):
+        room = lobby.rooms[1]
+        with pytest.raises(Reject) as exc:
+            self._create(room, demo_session, "/etc/passwd")
+        assert exc.value.status == 400
+        assert room.claims == {}
+
+    def test_dotdot_escape_rejected(self, lobby, demo_session):
+        room = lobby.rooms[1]
+        with pytest.raises(Reject) as exc:
+            self._create(room, demo_session, "../lobby-record.json")
+        assert exc.value.status == 400
+        assert room.claims == {}
+
+    def test_missing_strategy_file_rejected(self, lobby, demo_session):
+        room = lobby.rooms[1]
+        with pytest.raises(Reject) as exc:
+            self._create(room, demo_session, "does-not-exist.txt")
+        assert exc.value.status == 400
+        assert room.claims == {}
+
+    def test_file_inside_strategies_accepted(self, lobby, demo_session):
+        room = lobby.rooms[1]
+        strategy = lobby.strategies_dir / "tight.txt"
+        strategy.write_text("play tight", encoding="utf-8")
+        result = self._create(room, demo_session, "tight.txt")
+        assert result["seat"] == 0
+        assert room.claims[0]["mode"] == "play"

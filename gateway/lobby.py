@@ -274,13 +274,25 @@ class Room:
         persona_name:  str   - display name for the agent (1-40 chars)
         model:         str   - model ID for the LLM endpoint, or "" for the reference agent
         model_port:    int   - local model server port (default 18440)
-        strategy_file: str   - optional path to a strategy text file, or "" / None
+        strategy_file: str   - optional strategy file name from the lobby
+                               strategies directory, or "" / None
         session:       AuthSession - validated caller session (wallet or demo)
         """
         if model_port is None:
             model_port = 18440
         if not isinstance(model_port, int) or not 1 <= model_port <= 65535:
             raise Reject(400, "model_port must be an integer between 1 and 65535")
+
+        # Confine strategy files to the lobby strategies directory before the
+        # seat is claimed: a visitor must never point the agent at an
+        # arbitrary path on the host.
+        strategy_path = ""
+        if strategy_file:
+            root = self.lobby.strategies_dir.resolve()
+            candidate = (root / str(strategy_file)).resolve()
+            if not candidate.is_relative_to(root) or not candidate.is_file():
+                raise Reject(400, "strategy_file must name a file in the lobby strategies directory")
+            strategy_path = str(candidate)
 
         # claim() validates seat, name, wallet, and mode; raises Reject on failure.
         result = self.claim(seat, "play", persona_name, session.address,
@@ -296,8 +308,8 @@ class Room:
         ]
         if model:
             cmd.extend(["--model", model, "--model-port", str(model_port)])
-        if strategy_file:
-            cmd.extend(["--strategy-file", strategy_file])
+        if strategy_path:
+            cmd.extend(["--strategy-file", strategy_path])
         if not model:
             # Reference agent (no --model flag): use house role.
             cmd.extend(["--role", "house"])
@@ -319,6 +331,8 @@ class Room:
             "token": result["token"],
             "seat": seat,
             "mode": "play",
+            "name": persona_name,
+            "wallet": session.address,
             "persona": persona_name,
             "model": model or "",
             "model_port": model_port,
@@ -421,6 +435,8 @@ class Lobby:
         self._next_id = 1
         self.audit_log = []
         self.record_path = self.state_dir / "lobby-record.json"
+        self.strategies_dir = self.state_dir / "strategies"
+        self.strategies_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.spawn_table()
 
     def spawn_table(self):

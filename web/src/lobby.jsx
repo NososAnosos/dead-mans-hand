@@ -64,7 +64,7 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, onClaimed, onRel
     return (
       <section className="panel claim-panel">
         <h2>Your seat {seat + 1} - {myClaim.mode === "play" ? "you are playing" : "you are coaching"}</h2>
-        <p>{myClaim.name} - {myClaim.wallet.slice(0, 10)}...</p>
+        <p>{myClaim.name || myClaim.persona}{myClaim.wallet ? ` - ${myClaim.wallet.slice(0, 10)}...` : ""}</p>
         <button type="button" className="secondary" onClick={onRelease}>Release seat</button>
       </section>
     );
@@ -446,9 +446,9 @@ export function CreateAgentPanel({ tableId, seat, claimInfo, myClaim, authToken,
           <input value={modelPort} type="number" min={1} max={65535}
             onChange={(e) => setModelPort(Number(e.target.value))} />
         </label>
-        <label>Strategy file path <span className="locked" style={{ display: "inline" }}>(optional)</span>
+        <label>Strategy file name <span className="locked" style={{ display: "inline" }}>(optional, from the lobby strategies folder)</span>
           <input value={strategyFile} maxLength={240}
-            placeholder="/path/to/strategy.txt"
+            placeholder="strategy.txt"
             onChange={(e) => setStrategyFile(e.target.value)} />
         </label>
         <p className="locked">

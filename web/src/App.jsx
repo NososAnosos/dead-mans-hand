@@ -168,6 +168,69 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => {
     try { return window.localStorage.getItem("dmh-auth-token") || null; } catch (err) { return null; }
   });
+  const [authAddress, setAuthAddress] = useState(() => {
+    try { return window.localStorage.getItem("dmh-auth-address") || null; } catch (err) { return null; }
+  });
+  const [authDemo, setAuthDemo] = useState(() => {
+    try { return window.localStorage.getItem("dmh-auth-demo") === "1"; } catch (err) { return false; }
+  });
+  const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+
+  function storeAuth(data) {
+    setAuthToken(data.token);
+    setAuthAddress(data.address || null);
+    setAuthDemo(Boolean(data.is_demo));
+    try {
+      window.localStorage.setItem("dmh-auth-token", data.token);
+      if (data.address) window.localStorage.setItem("dmh-auth-address", data.address);
+      window.localStorage.setItem("dmh-auth-demo", data.is_demo ? "1" : "0");
+    } catch (err) { /* private mode */ }
+  }
+
+  function clearAuth() {
+    setAuthToken(null);
+    setAuthAddress(null);
+    setAuthDemo(false);
+    try {
+      window.localStorage.removeItem("dmh-auth-token");
+      window.localStorage.removeItem("dmh-auth-address");
+      window.localStorage.removeItem("dmh-auth-demo");
+    } catch (err) { /* ignore */ }
+  }
+
+  async function signInWithWallet() {
+    setAuthError("");
+    if (!window.ethereum) {
+      setAuthError("No wallet found in this browser. Start a demo session instead.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      const address = accounts && accounts[0];
+      if (!address) throw new Error("The wallet returned no account.");
+      const nonceRes = await fetch(`auth/siwe-nonce?address=${encodeURIComponent(address)}`);
+      const nonceData = await nonceRes.json();
+      if (!nonceRes.ok) throw new Error(nonceData.error || "Could not get a sign-in message.");
+      const signature = await window.ethereum.request({
+        method: "personal_sign",
+        params: [nonceData.message, address],
+      });
+      const verifyRes = await fetch("auth/siwe-verify?attest=18", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: nonceData.message, signature }),
+      });
+      const data = await verifyRes.json();
+      if (!verifyRes.ok || !data.token) throw new Error(data.error || "Signature verification failed.");
+      storeAuth(data);
+    } catch (err) {
+      setAuthError(err && err.message ? String(err.message) : "Wallet sign-in failed.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   useEffect(() => {
     fetch("ratings.json").then((r) => r.json()).then(setRatings).catch(() => setRatings(null));
@@ -459,27 +522,29 @@ export default function App() {
                           <div className="panel-head">
                             <h2>Sign in to deploy agents</h2>
                           </div>
-                          <p className="locked">Start a demo session for instant access, or sign in with your wallet.</p>
-                          <button type="button" onClick={async () => {
-                            try {
-                              const res = await fetch("auth/demo?attest=18", { method: "POST",
-                                headers: { "Content-Type": "application/json" }, body: "{}" });
-                              const data = await res.json();
-                              if (data.token) {
-                                setAuthToken(data.token);
-                                try { window.localStorage.setItem("dmh-auth-token", data.token); } catch (err) { /* private mode */ }
-                              }
-                            } catch (err) { /* ignore */ }
-                          }}>Start demo session</button>
+                          <p className="locked">Sign in with your wallet, or start a demo session for instant access.</p>
+                          <div className="gate-actions">
+                            <button type="button" disabled={authBusy} onClick={signInWithWallet}>
+                              {authBusy ? "Check your wallet..." : "Sign in with wallet"}
+                            </button>
+                            <button type="button" className="secondary" onClick={async () => {
+                              try {
+                                const res = await fetch("auth/demo?attest=18", { method: "POST",
+                                  headers: { "Content-Type": "application/json" }, body: "{}" });
+                                const data = await res.json();
+                                if (data.token) storeAuth(data);
+                              } catch (err) { /* ignore */ }
+                            }}>Start demo session</button>
+                          </div>
+                          {authError && <p className="gate-refused">{authError}</p>}
                         </section>
                       )}
                       {authToken && (
                         <section className="panel claim-panel" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span className="locked" style={{ fontSize: "11px" }}>Demo session active</span>
-                          <button type="button" className="secondary btn-compact" onClick={() => {
-                            setAuthToken(null);
-                            try { window.localStorage.removeItem("dmh-auth-token"); } catch (err) { /* ignore */ }
-                          }}>Sign out</button>
+                          <span className="locked" style={{ fontSize: "11px" }}>
+                            {authAddress ? `${shortAddr(authAddress)} - ` : ""}{authDemo ? "Demo session" : "Wallet session"}
+                          </span>
+                          <button type="button" className="secondary btn-compact" onClick={clearAuth}>Sign out</button>
                         </section>
                       )}
                       <ClaimPanel tableId={tableId} seat={selected}
