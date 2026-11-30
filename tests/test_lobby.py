@@ -117,10 +117,20 @@ def test_mcp_lobby_server_lists_claims_speaks_and_releases(tmp_path):
     room = lobby.rooms[1]
 
     def fake_http(_base, method, path, body=None):
+        from gateway.auth_session import create_demo_session, get_session
+        from gateway.session import Reject
+
         if method == "GET" and path == "/lobby.json":
             return lobby.summary()
+        if method == "POST" and path == "/auth/demo?attest=18":
+            sess = create_demo_session()
+            return {"token": sess.token, "address": sess.address, "is_demo": True}
         if method == "POST" and path.startswith("/tables/1/claim"):
-            return room.claim(body["seat"], body["mode"], body["name"], body["wallet"])
+            # Mirror the lobby handler's session gate.
+            session = get_session(body.get("auth_token"))
+            if session is None:
+                raise Reject(401, "a valid auth session token is required")
+            return room.claim(body["seat"], body["mode"], body["name"], session.address)
         if method == "GET" and path.startswith("/tables/1/me"):
             token = path.split("token=")[1]
             seat, claim = room.claim_for_token(token)

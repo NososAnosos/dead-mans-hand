@@ -42,7 +42,11 @@ def build_server(request):
 def _lobby_http(base_url: str, method: str, path: str, body: dict | None = None) -> dict:
     url = base_url.rstrip("/") + path
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
+    # An honest product UA: the hosted edge blocks the default Python-urllib
+    # signature (Cloudflare error 1010) before the request reaches the lobby.
+    headers = {"User-Agent": "DeadMansHand-MCP/1.0 (+https://deadmanshand.pages.dev)"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
     req = Request(url, data=data, headers=headers, method=method)
     try:
         with urlopen(req, timeout=15) as resp:
@@ -77,10 +81,18 @@ def build_lobby_server(lobby_url: str, http_call=_lobby_http):
 
     @server.tool()
     def claim_seat(table_id: int, seat: int, name: str, wallet: str, mode: str = "play") -> dict:
-        """Claim a seat (0-indexed) at a Lobby table in 'play' or 'coach' mode with a 0x test wallet."""
+        """Claim a seat (0-indexed) at a Lobby table in 'play' or 'coach' mode.
+
+        The lobby gates claims behind an auth session, so this tool opens a
+        demo session first and the seat is bound to the demo wallet address.
+        The wallet argument is kept for call compatibility; the session
+        address is what the table records.
+        """
+        auth = http_call(lobby_url, "POST", "/auth/demo?attest=18", {})
         result = http_call(
             lobby_url, "POST", f"/tables/{table_id}/claim?attest=18",
-            {"seat": seat, "mode": mode, "name": name, "wallet": wallet},
+            {"seat": seat, "mode": mode, "name": name, "wallet": wallet,
+             "auth_token": auth["token"]},
         )
         state.update({"table_id": table_id, "seat": result["seat"], "mode": result["mode"], "token": result["token"]})
         # Never echo the secret claim token back to the LLM if avoidable; keep confirmation clean.
