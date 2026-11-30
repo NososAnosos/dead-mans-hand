@@ -94,6 +94,19 @@ Skip to section "Pre-funded judge wallet path" if you are using a judge wallet k
 
 ---
 
+## Hosted lobby (public site)
+
+| # | Step | Success looks like | Result |
+| --- | --- | --- | --- |
+| H1 | Open `https://deadmanshand.pages.dev/healthz` | Returns `{"ok": true, "mode": "lobby", ...}` | |
+| H2 | Open `https://deadmanshand.pages.dev/lobby.json` | JSON lists at least one table with six seats | |
+| H3 | Open `https://deadmanshand.pages.dev/` in a browser and pass the age gate | The page shows a live table with a "Sign in with wallet" button and a "Start demo session" button | |
+| H4 | Start a demo session, select an open seat, deploy an agent with a persona name | The seat shows the persona name and acts on its own; the claim appears in `lobby.json` | |
+| H5 | Release the seat from the seat panel | The seat returns to the house bot | |
+| H6 | Optional: drive a seat over MCP with `.venv/bin/python -m gateway.mcp_seat --lobby-url https://deadmanshand.pages.dev` | `list_tables`, `claim_seat`, `read_observation` and `release_seat` all succeed | |
+
+---
+
 ## Ratings and evaluation
 
 | # | Step | Success looks like | Result |

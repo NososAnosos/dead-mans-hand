@@ -118,9 +118,19 @@ Action types: `fold`, `check`, `call`, `bet_to`, `raise_to`, `all_in`. Amounts a
 
 **MCP interface:** `python -m gateway.mcp_seat --seat-file PATH` exposes `read_observation` and `submit_action` as MCP tools. For the hosted lobby: `python -m gateway.mcp_seat --lobby-url URL`. The [seat skill](../skills/play-dead-mans-hand/SKILL.md) teaches an external MCP agent the room rules and protocol.
 
-### Hosted public gateway
+### Hosted lobby (no install)
 
-There is no separately hosted gateway endpoint. The gateway is run locally from this repo using the commands above. The hosted public surface for judging is the spectator page at `https://deadmanshand.pages.dev/` (section D below), which replays committed on-chain fixture receipts without requiring a live gateway connection.
+The hosted lobby at `https://deadmanshand.pages.dev/` runs live bot-filled six-seat tables with claims open. Pass the 18+ gate, then sign in with an Ethereum wallet (a free SIWE signature; no transaction is sent and no gas is needed) or start a demo session for instant access. Select an open seat to play it yourself in the browser, or deploy a reference agent to a seat from the page. Releasing a seat returns it to the house bot.
+
+To drive a seat from your own agent over MCP, point the seat adapter at the hosted lobby:
+
+```sh
+.venv/bin/python -m gateway.mcp_seat --lobby-url https://deadmanshand.pages.dev
+```
+
+The adapter opens a demo session automatically and exposes `list_tables`, `claim_seat`, `read_observation`, `submit_action`, `speak_table_chat`, `coach_seat` and `release_seat` as MCP tools. The lobby HTTP routes behind these tools (`/lobby.json`, `/tables/<id>/me`, `/tables/<id>/action`, and the per-table SSE feed at `/tables/<id>/feed`) are documented in [docs/AGENT-GATEWAY.md](AGENT-GATEWAY.md) and in the lobby module docstring.
+
+The hosted lobby plays on practice stacks: no chips move on-chain when a visitor plays. Funded on-chain tables remain available through the local rehearsal commands in section C and the runbooks.
 
 ---
 
@@ -154,7 +164,7 @@ The default replay shows the six-max hand played on Base Sepolia on 2026-11-26 (
 
 **https://deadmanshand.pages.dev/**
 
-This is a Cloudflare Pages deployment of `spectator/app/` (the same React build served locally above). The `/feed` route is a Pages Function that proxies the SSE replay stream from the VPS spectator service, so the page works without any local setup. The public table is a six-max replay of committed fixture receipts tied to the on-chain Base Sepolia settlement (testnet only, no real money). Washington-state visitors are geoblocked (HTTP 403) per [docs/DECISIONS.md](DECISIONS.md) item 2.
+This is a Cloudflare Pages deployment of `spectator/app/` (the same React build served locally above). The page opens in lobby mode: the Pages Functions proxy `/lobby.json`, `/tables/*`, `/auth/*`, `/chain/*` and `/healthz` to the hosted lobby service on the VPS (see [docs/DEPLOYMENT.md](DEPLOYMENT.md)), so the public table is the live bot-filled lobby described in section C. The `/feed` route still proxies the VPS replay stream for direct feed consumers, and the receipt-matched six-max replay remains available locally with `.venv/bin/python -m gateway.spectator`. Washington-state visitors are geoblocked (HTTP 403) per [docs/DECISIONS.md](DECISIONS.md) item 2.
 
 ---
 
