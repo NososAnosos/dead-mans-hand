@@ -5,7 +5,7 @@ description = "Dead Man's Hand: Hold'em engine and agent poker room"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = []
+dependencies = ["eth-account>=0.13"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.12.3,<2"]
