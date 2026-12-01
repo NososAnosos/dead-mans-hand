@@ -10,7 +10,9 @@ Recorded after the Phase 7 judge-path deployment on 2026-11-28. Lobby sections a
 - **Listening:** `127.0.0.1:8480` (loopback only; public traffic arrives via Apache and the Pages Functions)
 - **Code:** `/opt/dead-mans-hand/app` (rsync of the repo; `REVISION` file records the deployed commit)
 - **State:** `/opt/dead-mans-hand/lobby-state` (seat files, lobby audit record, strategies directory)
-- **Exec:** `python -m gateway.lobby --host 127.0.0.1 --port 8480 --state-dir /opt/dead-mans-hand/lobby-state --seats 6 --hands 200 --seconds 5.0`
+- **Exec:** `python -m gateway.lobby --host 127.0.0.1 --port 8480 --state-dir /opt/dead-mans-hand/lobby-state --seats 6 --hands 200 --seconds 20.0 --claim-ttl 900 --tournament`
+- **Claim TTL:** a claim counts as active on any authenticated use (observation, action, chat, coaching). Claims idle past `--claim-ttl` (900 s = 15 min) are released by the table poll loop with a `claim-expired` audit event, so a crashed player cannot lock a seat until restart.
+- **Tournament:** `--tournament` plays on to a single survivor. Without it a table is `done` as soon as any stack hits zero and stays finished — that is why hosted tables used to stop at the first all-in.
 - **Demo sessions:** `/opt/dead-mans-hand/app/.env` (mode 0600) holds `DMH_DEMO_ADDRESS`, a throwaway address with no funds and no key on the host. Demo-session seats are bound to this address.
 - **Chain bridge:** disabled by design. The VPS holds no house or judge keys, so `/chain/*` reports `{enabled: false}` and visitor play uses practice stacks. Enabling the bridge means placing testnet keys on the VPS; that is a separate decision for Kristopher.
 - **Verify:** `curl -s http://127.0.0.1:8480/healthz` returns `{"ok": true, "mode": "lobby", ...}`
