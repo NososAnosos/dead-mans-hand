@@ -47,6 +47,14 @@ SCAN_PATTERNS = [
     "spectator/src/**/*.js",
     "spectator/src/**/*.ts",
     "spectator/src/**/*.html",
+    # web/ front-end source (the browser-rendered copy):
+    "web/index.html",
+    "web/src/**/*.jsx",
+    "web/src/**/*.tsx",
+    "web/src/**/*.js",
+    "web/src/**/*.ts",
+    "web/src/**/*.html",
+    "web/src/**/*.css",
 ]
 
 # ------------------------------------------------------------------

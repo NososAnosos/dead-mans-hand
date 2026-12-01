@@ -338,19 +338,46 @@ def test_page_is_dependency_free():
         assert "Bearer" not in source
 
 
-from scripts.copy_lint import PUBLISHED, lint  # noqa: E402
+import scripts.lint_copy as _lint_copy  # noqa: E402
+
+# Canonical files that must be free of banned phrases (web/ front-end copy).
+# lint_copy.py covers the full tree; these parametrized cases give per-file
+# failure messages for the browser-rendered pages.
+_WEB_COPY_FILES = [
+    "web/index.html",
+    "web/src/App.jsx",
+    "web/src/Cards.jsx",
+    "web/src/lobby.jsx",
+    "web/src/styles.css",
+    "web/src/tableState.js",
+    "spectator/ratings.json",
+    "docs/SPECTATOR.md",
+]
 
 
-@pytest.mark.parametrize("name", PUBLISHED, ids=lambda n: Path(n).name)
+@pytest.mark.parametrize("name", _WEB_COPY_FILES, ids=lambda n: Path(n).name)
 def test_page_copy_avoids_banned_phrases(name):
-    assert lint([ROOT / name]) == []
+    p = ROOT / name
+    allowlist = _lint_copy.load_allowlist()
+    hits = _lint_copy.lint_file(p, allowlist)
+    failures = [h for h in hits if h[4] is None]
+    assert failures == [], failures
 
 
 def test_copy_lint_catches_a_planted_banned_phrase(tmp_path):
+    # Each banned phrase is on its own line so the one-hit-per-line logic
+    # returns a hit for each. lint_copy.py reports at most one label per line.
     dirty = tmp_path / "dirty.html"
-    dirty.write_text("<p>Win crypto at the casino and earn rewards</p>")
-    found = {pattern for _, pattern in lint([dirty])}
-    assert {r"casino", r"\bearn", r"win crypto", r"\breward"} <= found
+    dirty.write_text(
+        "<p>Win crypto today</p>\n"
+        "<p>casino night</p>\n"
+        "<p>earn more</p>\n"
+        "<p>daily rewards here</p>\n"
+    )
+    allowlist = _lint_copy.load_allowlist()
+    hits = _lint_copy.lint_file(dirty, allowlist)
+    labels = {h[3] for h in hits}
+    assert {"casino", "earn", "win crypto", "rewards*"} <= labels
 
 
 SIX_MAX_FIXTURE = ROOT / "docs" / "fixtures" / "phase-5-six-max-receipts.json"

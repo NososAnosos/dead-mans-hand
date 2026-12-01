@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "prebuild": "cd .. && python3 scripts/lint_copy.py web/index.html web/src/App.jsx web/src/Cards.jsx web/src/lobby.jsx web/src/main.jsx web/src/styles.css web/src/tableState.js",
     "dev": "vite --port 8479 --host 127.0.0.1",
     "build": "vite build"
   },

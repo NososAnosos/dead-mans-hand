@@ -208,3 +208,57 @@ docs/research/holdem-knowledge.md | investigative triggers, not automatic verdic
 docs/research/holdem-knowledge.md | PokerBench rewards matching | Benchmark description; "rewards" is a verb (the benchmark rewards matching the modal solver action)
 
 docs/research/holdem-knowledge.md | LLM-driven seats are for | "Stakes" in this line uses Unicode curly quotes and refers to bet sizes; informal poker usage, not financial staking/yield language
+
+# ---------------------------------------------------------------------------
+# docs/KIRO-SESSION-K0.md  (session constraint-summary document)
+# ---------------------------------------------------------------------------
+# Lines 17, 28, 31: the constraint summary document lists the banned phrases
+# as the subject of the prohibition -- it is the enforcement policy itself,
+# not user-facing copy.
+
+docs/KIRO-SESSION-K0.md | Banned words in all user-facing copy: "casino", "earn", "win crypto" | Session constraint-summary quoting the banned phrases to state the prohibition; not user-facing copy
+
+docs/KIRO-SESSION-K0.md | No send, gift, trade, tip, stake, or marketplace feature | Session constraint-summary listing the never-add items; "stake" names the prohibited mechanic, not a product feature
+
+docs/KIRO-SESSION-K0.md | No staking or yield. | Session constraint-summary listing the never-add items; "staking" and "yield" name the prohibited mechanics, not product features
+
+# ---------------------------------------------------------------------------
+# docs/KIRO-SESSION-K1.md  (session copy-lint report)
+# ---------------------------------------------------------------------------
+# Lines 96, 99, 100: the session report lists the banned phrases as the
+# patterns that were scanned, and cites two pre-existing allowlisted hits in
+# README.md and JUDGE-DRY-RUN.md. These are lint-report prose, not copy.
+
+docs/KIRO-SESSION-K1.md | Scanned all changed files for: `casino`, `earn`, `win crypto`, `invest`, `yield`, `staking` | Session lint-report listing the banned phrases as the patterns scanned; not user-facing copy
+
+docs/KIRO-SESSION-K1.md | "social-casino case law, esp. Kater v. Churchill Downs" - a legal citation | Session report citing a pre-existing allowlisted legal citation in README.md; not product copy
+
+docs/KIRO-SESSION-K1.md | the word `casino` appears inside a `grep` command | Session report citing a pre-existing allowlisted grep pattern in JUDGE-DRY-RUN.md; the word appears in a quoted grep, not in copy
+
+# ---------------------------------------------------------------------------
+# docs/KIRO-SESSION-K3.md  (this session's lint audit report)
+# ---------------------------------------------------------------------------
+# The K3 report document contains the banned phrases in three contexts:
+# (1) the hits table that records the K0/K1 allowlist entries (meta-reporting),
+# (2) the allowlist-verification section that confirms two pre-existing entries
+#     still match their source lines (quoting a legal citation and a grep),
+# (3) the build-proof section that shows a planted banned phrase and the
+#     lint's error output.  None of these are user-facing copy.
+
+docs/KIRO-SESSION-K3.md | Allowlisted: session constraint-summary quoting the banned phrases | Session K3 report hits table documenting K0 allowlist entries; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Allowlisted: session constraint-summary listing the never-add items; "stake" | Session K3 report hits table documenting K0/staking allowlist entry; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Allowlisted: session constraint-summary listing the never-add items; "staking" and "yield" | Session K3 report hits table documenting K0/yield allowlist entry; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Allowlisted: session lint-report listing the banned phrases as the patterns scanned | Session K3 report hits table documenting K1 allowlist entries; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Allowlisted: session report citing a pre-existing allowlisted legal citation | Session K3 report hits table documenting K1 allowlist entries; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Allowlisted: session report citing a pre-existing allowlisted grep pattern | Session K3 report hits table documenting K1 allowlist entries; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | social-casino case law, esp. Kater v. Churchill Downs | Session K3 allowlist-verification section quoting a legal citation to confirm its allowlist entry still matches; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Confirm the README does not contain the words "casino" | Session K3 allowlist-verification section quoting a grep command to confirm its allowlist entry still matches; not user-facing copy
+
+docs/KIRO-SESSION-K3.md | Visit our casino today | Session K3 build-proof section showing a deliberately planted banned phrase and the lint's rejection output; not product copy
