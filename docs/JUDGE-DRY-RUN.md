@@ -89,7 +89,7 @@ Skip to section "Pre-funded judge wallet path" if you are using a judge wallet k
 | SP7 | Confirm the healthz endpoint: `curl -s http://127.0.0.1:8479/healthz` | Returns `{"status": "ok"}` or similar | |
 | SP8 | From the page, navigate to the API docs link | Opens or links to `docs/AGENT-GATEWAY.md`; page loads without error | |
 | SP9 | From the page, confirm the chip contract link is present and correct | Page contains the BaseScan link for `0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd` | |
-| SP10 | Confirm no banned phrases appear in the served page source: `.venv/bin/python scripts/copy_lint.py web/src/ docs/ spectator/` | Script exits 0 (no banned phrases found) | |
+| SP10 | Confirm no banned phrases appear in the served page source: `.venv/bin/python scripts/lint_copy.py` | Script exits 0 (no banned phrases found) | |
 | SP11 | Kill the spectator server | Server process stops | |
 
 ---
@@ -121,7 +121,7 @@ Skip to section "Pre-funded judge wallet path" if you are using a judge wallet k
 
 | # | Step | Success looks like | Result |
 | --- | --- | --- | --- |
-| C1 | Run the copy lint against all published files: `.venv/bin/python scripts/copy_lint.py` | Exits 0; no output (no banned phrases found) | |
+| C1 | Run the copy lint against all published files: `.venv/bin/python scripts/lint_copy.py` | Exits 0; no output (no banned phrases found) | |
 | C2 | Confirm the README does not contain the words "casino", "earn", "win crypto", "investment", "yield", or "staking": `grep -i -E 'casino\|win crypto\|\binvest|\byield\b|\bstaking\b' README.md` | No output (no matches) | |
 | C3 | Confirm the play-money framing appears in the README: `grep -i "no cash value" README.md` | At least one line returned | |
 
@@ -149,7 +149,7 @@ A passing run means: the entire judge path is traversable with zero payment and 
 
 ## Notes
 
-- The public gateway URL and public spectator URL are marked as placeholders in [`docs/JUDGE-PATH.md`](JUDGE-PATH.md) until the hosted instance is deployed (Phase 7 deployment task). Local execution covers the same code paths.
+- The public spectator is live at **https://deadmanshand.pages.dev/**. The public gateway URL and public spectator URL were previously placeholders; both are now live. Local execution (sections G, SP) covers the same code paths and works without network access to the hosted site.
 - Judge wallet keys are never in the repo. They are provided privately through the Devpost submission. If a key does not work (insufficient gas after the judging period starts), contact the submitter through Devpost.
 - Chips are play-money testnet tokens. They have no cash value and cannot be redeemed. Free `refill()` is available after any bust (60-second cooldown, no payment).
 - Base Sepolia test ETH is free from multiple faucets. The Google Cloud Web3 faucet to Ethereum Sepolia followed by the official bridge to Base Sepolia is the route with the most reliable availability.
