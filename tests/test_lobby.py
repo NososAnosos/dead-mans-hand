@@ -1,6 +1,7 @@
 """Lobby: seat claims (play and coach), isolated spectator chat, coaching."""
 
 import json
+import time
 from unittest.mock import patch
 
 import pytest
@@ -84,6 +85,42 @@ def test_release_frees_the_seat(lobby):
     assert room.claims == {}
     with pytest.raises(Reject, match="claim token"):
         room.release(got["token"])
+
+
+def test_idle_claim_expires_and_frees_the_seat(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, claim_ttl=60)
+    room = lobby.rooms[1]
+    got = room.claim(0, "play", "Ada", WALLET)
+    room.claims[0]["last_act"] = time.time() - 61  # silent past the TTL
+    assert room.expire_idle_claims() == [0]
+    assert 0 not in room.claims
+    assert any(e["kind"] == "claim-expired" for e in lobby.audit_log)
+    with pytest.raises(Reject, match="play-mode claim"):
+        room.act_for(got["token"], "fold")
+
+
+def test_claim_activity_survives_the_ttl_sweep(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, claim_ttl=60)
+    room = lobby.rooms[1]
+    got = room.claim(0, "play", "Ada", WALLET)
+    room.claims[0]["last_act"] = time.time() - 61
+    room.post_table_chat(got["token"], "still here")  # activity resets the idle clock
+    assert room.expire_idle_claims() == []
+    assert 0 in room.claims
+
+
+def test_claim_ttl_zero_disables_the_sweep(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, claim_ttl=0)
+    room = lobby.rooms[1]
+    room.claim(0, "play", "Ada", WALLET)
+    room.claims[0]["last_act"] = time.time() - 10_000
+    assert room.expire_idle_claims() == []
+    assert 0 in room.claims
+
+
+def test_claim_ttl_rejects_negative_values(tmp_path):
+    with pytest.raises(ValueError, match="claim_ttl"):
+        Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, claim_ttl=-5)
 
 
 def test_coaching_guides_scripted_seats():

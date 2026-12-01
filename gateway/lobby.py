@@ -177,6 +177,10 @@ class Room:
             def service_actions(self):
                 session.tick()
                 room._drain_new_records(last_drained)
+                try:
+                    room.expire_idle_claims()
+                except Exception:
+                    pass  # never crash the poll loop over a stale-claim sweep
 
         self.seat_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.gateway = TableServer(("127.0.0.1", 0), handler_for(session, self.tokens))
@@ -234,8 +238,9 @@ class Room:
                 or any(c not in "0123456789abcdefABCDEF" for c in wallet[2:])):
             raise Reject(400, "wallet must be a 0x test-wallet address")
         token = secrets.token_urlsafe(32)
+        now = time.time()
         self.claims[seat] = {"mode": mode, "name": name.strip(), "wallet": wallet,
-                             "token_hash": _hash(token), "at": time.time(),
+                             "token_hash": _hash(token), "at": now, "last_act": now,
                              "is_demo": bool(is_demo)}
         if mode == "play":
             self.kill_bot(seat)
@@ -368,6 +373,7 @@ class Room:
             body["amount"] = amount
         prev = len(self.session.records)
         result = self.session.submit(seat, body)
+        claim["last_act"] = time.time()
         self._drain_new_records(prev)
         self.lobby.audit(self.id, "human-action", seat=seat, action=action, amount=amount)
         return result
@@ -391,6 +397,7 @@ class Room:
             raise Reject(401, "a claimed seat is required for table chat")
         result = self.session.post_chat(
             seat, {"schema": "holdem.chat/1", "text": text, "name": claim["name"]})
+        claim["last_act"] = time.time()
         self.lobby.audit(self.id, "table-chat", seat=seat, name=claim["name"], text=text)
         return result
 
@@ -399,8 +406,35 @@ class Room:
         if claim is None or claim["mode"] != "coach":
             raise Reject(401, "a coach-mode claim is required")
         msg = self.session.add_coaching(seat, text, owner=claim["name"])
+        claim["last_act"] = time.time()
         self.lobby.audit(self.id, "coaching", seat=seat, owner=claim["name"], text=text)
         return msg
+
+    def expire_idle_claims(self, now=None):
+        """Release claims whose seat has been idle past the lobby's claim TTL.
+
+        A crashed or abandoned player keeps the seat locked forever otherwise:
+        claim tokens live only in the client, so nothing else can free them.
+        Any authenticated use of the claim (observation, action, chat, coaching)
+        counts as activity.
+        """
+        ttl = getattr(self.lobby, "claim_ttl", 0) or 0
+        if ttl <= 0:
+            return []
+        now = time.time() if now is None else now
+        expired = []
+        for seat, claim in list(self.claims.items()):
+            last = claim.get("last_act") or claim.get("at") or 0
+            if now - last < ttl:
+                continue
+            del self.claims[seat]
+            self.lobby.audit(self.id, "claim-expired", seat=seat, mode=claim["mode"],
+                             name=claim["name"], idle_s=round(now - last, 1))
+            self._kill_user_agent(seat)
+            if claim["mode"] == "play":
+                self.spawn_bot(seat)
+            expired.append(seat)
+        return expired
 
     def summary(self):
         with self.session.lock:
@@ -420,7 +454,9 @@ class Room:
 class Lobby:
     def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True,
                  model=None, model_port=18933, personas=None, fast=False,
-                 chain_bridge=None):
+                 chain_bridge=None, claim_ttl=900.0):
+        if claim_ttl is not None and (not isinstance(claim_ttl, (int, float)) or claim_ttl < 0):
+            raise ValueError("claim_ttl must be a non-negative number of seconds (0 disables)")
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.seats = seats
@@ -431,6 +467,7 @@ class Lobby:
         self.model_port = model_port
         self.personas = list(personas) if personas else None
         self.fast = fast
+        self.claim_ttl = float(claim_ttl or 0)
         self.bot_wallets = _load_bot_wallets()
         self.chain_bridge = chain_bridge
         self.rooms = {}
@@ -586,6 +623,7 @@ def lobby_handler(lobby):
             seat, claim = room.claim_for_token(query.get("token", [""])[0])
             if claim is None:
                 raise Reject(401, "unknown claim token")
+            claim["last_act"] = time.time()
             data = {"seat": seat, "mode": claim["mode"], "name": claim["name"],
                     "wallet": claim["wallet"],
                     "observation": room.observe_for(seat)}
@@ -752,6 +790,9 @@ def main():
     parser.add_argument("--seats", type=int, default=6)
     parser.add_argument("--hands", type=int, default=200, help="hands per table")
     parser.add_argument("--seconds", type=float, default=5.0, help="decision clock per action")
+    parser.add_argument("--claim-ttl", type=float, default=900.0,
+                        help="seconds of claim inactivity before the seat is auto-released "
+                             "(default 900 = 15 minutes; 0 disables)")
     parser.add_argument("--tables", type=int, default=1, help="tables open at launch")
     parser.add_argument("--model", help="use an OpenAI-compatible LLM for the 6 persona bot seats")
     parser.add_argument("--model-port", type=int, default=18933, help="local model endpoint port")
@@ -773,7 +814,7 @@ def main():
     lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
                   seconds=args.seconds, bots=True, model=args.model,
                   model_port=args.model_port, personas=personas, fast=args.fast,
-                  chain_bridge=chain_bridge)
+                  chain_bridge=chain_bridge, claim_ttl=args.claim_ttl)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))
