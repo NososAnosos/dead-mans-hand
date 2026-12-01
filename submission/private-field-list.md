@@ -1,6 +1,6 @@
 # Devpost Private Field -- Contents List
 
-Assembled: 2026-12-04 (K4 session).
+Assembled: 2026-12-01 (K4 session).
 
 This file lists what goes in the Devpost private field. No key material is copied here or anywhere else in the repo. Keys are in a gitignored secrets file; this file only names where to find them.
 

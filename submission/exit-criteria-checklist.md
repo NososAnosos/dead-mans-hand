@@ -1,6 +1,6 @@
 # Phase 7 Exit-Criteria Checklist -- Dry Run
 
-Assembled: 2026-12-04 (K4 session).
+Assembled: 2026-12-01 (K4 session).
 Source of truth: .kiro/specs/phase-7-demo-submission.md (Exit criteria) and docs/BUILD-PLAN.md Phase 7.
 
 Legend: PASS = criterion met and evidence on hand | FAIL = criterion not met | OPEN = not yet complete, action required
@@ -60,7 +60,7 @@ Items ready:
 Items OPEN:
 - Public repo URL: OPEN -- repo is local-only. Kristopher must push to a public GitHub repo with a LICENSE file and /.kiro at the root.
 - Demo video URL: OPEN -- not recorded. Kristopher must record and upload.
-- Kiro credits / Didit identity check: OPEN -- Didit identity check still pending, Kristopher's hand alone. The Kiroween participant credits have not yet been issued; this is required for the Frankenstein category claim that Kiro credits funded the build work.
+- Kiro credits / Didit identity check: OPEN -- Didit identity check still pending, Kristopher's hand alone. The Kiroween participant credits have not yet been issued. The credits are the program's intended funding for this project's Kiro work (per DECISIONS.md item 7); the K0-K4 sessions ran on the account's regular usage allowance.
 
 ---
 

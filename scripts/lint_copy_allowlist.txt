@@ -262,3 +262,27 @@ docs/KIRO-SESSION-K3.md | social-casino case law, esp. Kater v. Churchill Downs 
 docs/KIRO-SESSION-K3.md | Confirm the README does not contain the words "casino" | Session K3 allowlist-verification section quoting a grep command to confirm its allowlist entry still matches; not user-facing copy
 
 docs/KIRO-SESSION-K3.md | Visit our casino today | Session K3 build-proof section showing a deliberately planted banned phrase and the lint's rejection output; not product copy
+
+# ---------------------------------------------------------------------------
+# docs/KIRO-SESSION-K3-FOLLOWUP.md  (K3 follow-up report)
+# ---------------------------------------------------------------------------
+# Lines 25 and 30: the follow-up report quotes the PHASE-HANDOFFS.md text
+# before and after the reference fix. Both lines reproduce the banned-phrase
+# list that the copy lint script checks for. This is documentation of the
+# reference fix, not user-facing copy.
+
+docs/KIRO-SESSION-K3-FOLLOWUP.md | `scripts/copy_lint.py` fails on the banned phrases (casino, earn, win crypto | K3 follow-up report quoting PHASE-HANDOFFS.md "before" text to document the reference fix; meta-usage, not user-facing copy
+
+docs/KIRO-SESSION-K3-FOLLOWUP.md | `scripts/lint_copy.py` fails on the banned phrases (casino, earn, win crypto | K3 follow-up report quoting PHASE-HANDOFFS.md "after" text to document the reference fix; meta-usage, not user-facing copy
+
+# ---------------------------------------------------------------------------
+# docs/KIRO-SESSION-K4-FOLLOWUP.md  (K4 follow-up report)
+# ---------------------------------------------------------------------------
+# Lines 112 and 114: the K4 follow-up report quotes the two K3-FOLLOWUP
+# allowlist entries verbatim in the "Lint allowlist" section to document
+# what was added. These are session-document meta-reporting, not user-facing
+# copy.
+
+docs/KIRO-SESSION-K4-FOLLOWUP.md | `scripts/copy_lint.py` fails on the banned phrases (casino, earn, win crypto | K4 follow-up report quoting the new K3-FOLLOWUP allowlist entry for documentation; meta-usage, not user-facing copy
+
+docs/KIRO-SESSION-K4-FOLLOWUP.md | `scripts/lint_copy.py` fails on the banned phrases (casino, earn, win crypto | K4 follow-up report quoting the new K3-FOLLOWUP allowlist entry for documentation; meta-usage, not user-facing copy

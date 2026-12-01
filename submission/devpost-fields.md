@@ -1,6 +1,6 @@
 # Devpost Submission Fields
 
-Assembled: 2026-12-04 (K4 session).
+Assembled: 2026-12-01 (K4 session).
 Live facts supersede the Nov 27 readiness pack where noted.
 
 ---

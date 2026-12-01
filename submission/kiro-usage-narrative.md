@@ -2,7 +2,7 @@
 
 DRAFT -- pending Kristopher's approval, do not paste into Devpost.
 
-Assembled: 2026-12-04 (K4 session).
+Assembled: 2026-12-01 (K4 session).
 Source: K0-K3 session records (docs/KIRO-SESSION-K0.md through docs/KIRO-SESSION-K3-FOLLOWUP.md). Every claim below maps to a session document. The earlier "How I used Kiro" draft from the Nov 27 readiness pack is superseded and must not be used: it described Kiro working phase by phase through the build, which does not match the actual session record.
 
 ---
@@ -37,7 +37,7 @@ K2 verified the public deployment package. It confirmed the spectator page at ht
 
 ## Session K3 -- Framing lint consolidation and build gate
 
-K3 addressed a spec requirement from phase-5-spectator-web.md task 7: the banned-phrase lint must fail the build. Two lint scripts existed -- scripts/lint_copy.py (the whole-tree check) and scripts/copy_lint.py (an older narrower check called by the test suite). K3 consolidated them: extended lint_copy.py to also scan web/src/ and web/index.html (which the old script missed), deleted copy_lint.py, updated the test suite to use lint_copy.py directly, and added a prebuild script to web/package.json so npm run build fails if any web source file contains a banned phrase. The session ran the full tree lint (32 files, exit code 0, 63 allowlisted meta-usages) and ran the 9 copy-lint pytest cases to confirm all passed. The session also committed the three prior untracked session docs (K0, K1, K2) in the same commit.
+K3 addressed a spec requirement from phase-5-spectator-web.md task 7: the banned-phrase lint must fail the build. Two lint scripts existed -- scripts/lint_copy.py (the whole-tree check) and scripts/copy_lint.py (an older narrower check called by the test suite). K3 consolidated them: extended lint_copy.py to also scan web/src/ and web/index.html (which the old script missed), deleted copy_lint.py, updated the test suite to use lint_copy.py directly, and added a prebuild script to web/package.json so npm run build fails if any web source file contains a banned phrase. The session ran the full tree lint (exit code 0; final clean run: 33 files, 73 allowlisted meta-usages) and ran the 9 copy-lint pytest cases to confirm all passed. The session also committed the three prior untracked session docs (K0, K1, K2) in the same commit.
 
 ## Session K3 follow-up -- Reference fix
 
@@ -47,12 +47,12 @@ After K3 committed, a tree-wide search found three documentation references stil
 
 ## What Kiro did not do
 
-Kiro did not build the game engine, the token contracts, the agent gateway, the house solver, the spectator React app, or the evaluation harness. Those are Phases 1-6, executed before these Kiro sessions. The claim for Kiro usage is specifically Phase 7: the steering constraint summary, the judge-path audit and documentation cleanup, the deployment verification, and the lint consolidation and build gate. The /.kiro specs and steering files that governed all phases are themselves a Kiro artifact -- they were written as working documents to be used by any build agent, Kiro or otherwise, and they are present and genuine in the repo.
+Kiro did not build the game engine, the token contracts, the agent gateway, the house solver, the spectator React app, or the evaluation harness. Those are Phases 1-6, executed before these Kiro sessions. The claim for Kiro usage is specifically Phase 7: the steering constraint summary, the judge-path audit and documentation cleanup, the deployment verification, and the lint consolidation and build gate. The /.kiro specs and steering files that governed all phases are present and genuine in the repo: they were written as working documents to be used by any build agent, Kiro or otherwise.
 
-Kiro credits from the Kiroween participant program are the intended funding source for these sessions. As of the time this narrative was drafted, the Didit identity check required to unlock the credits was still pending. That is Kristopher's step to complete; it does not change what the sessions actually did.
+The Kiroween participant credits were intended to fund this project's Kiro work. As of the time this narrative was drafted, no credits had been issued -- the Didit identity check required to unlock them was still pending -- so the K0-K3 sessions ran on the account's regular usage allowance, not on Kiroween credits. Completing the Didit check is Kristopher's step; it does not change what the sessions actually did.
 
 ---
 
 ## Note on DECISIONS.md item 7
 
-DECISIONS.md item 7 records that "Build with Kiro visibly and genuinely: specs, hooks, and steering live in /.kiro at the repo root, and the Kiroween participant credits get used on this project's own build work. The submission's Kiro usage narrative will describe real usage, because the usage is real." This narrative is that description. A proposed amendment to item 7 was under consideration at the time this narrative was drafted; it has not been applied and is not referenced here.
+DECISIONS.md item 7 records that "Build with Kiro visibly and genuinely: specs, hooks, and steering live in /.kiro at the repo root, and the Kiroween participant credits [...] get used on this project's own build work. The submission's Kiro usage narrative will describe real usage, because the usage is real." This narrative is that description. A proposed amendment to item 7 was under consideration at the time this narrative was drafted; it has not been applied and is not referenced here.
