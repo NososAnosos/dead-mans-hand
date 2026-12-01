@@ -65,14 +65,17 @@ def _hash(token):
 
 class Room:
     def __init__(self, lobby, table_id, seats=6, hands=200, seconds=5.0, bots=True,
-                 model=None, model_port=18933, personas=None, bot_wallets=None, fast=False):
+                 model=None, model_port=18933, personas=None, bot_wallets=None, fast=False,
+                 tournament=False):
         self.lobby = lobby
         self.id = table_id
         self.seats = seats
         self.model = model
         self.model_port = model_port
         self.personas = list(personas) if personas else None
-        self.session = Session(seats, hands=hands, seconds=seconds, fast=fast, wait_for_seats=True)
+        self.tournament = tournament
+        self.session = Session(seats, hands=hands, seconds=seconds, fast=fast,
+                               wait_for_seats=True, tournament=tournament)
         self.tokens = [secrets.token_urlsafe(32) for _ in range(seats)]
         if self.personas:
             self.roles = ["model"] * seats
@@ -454,7 +457,7 @@ class Room:
 class Lobby:
     def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True,
                  model=None, model_port=18933, personas=None, fast=False,
-                 chain_bridge=None, claim_ttl=900.0):
+                 chain_bridge=None, claim_ttl=900.0, tournament=False):
         if claim_ttl is not None and (not isinstance(claim_ttl, (int, float)) or claim_ttl < 0):
             raise ValueError("claim_ttl must be a non-negative number of seconds (0 disables)")
         self.state_dir = Path(state_dir)
@@ -468,6 +471,7 @@ class Lobby:
         self.personas = list(personas) if personas else None
         self.fast = fast
         self.claim_ttl = float(claim_ttl or 0)
+        self.tournament = bool(tournament)
         self.bot_wallets = _load_bot_wallets()
         self.chain_bridge = chain_bridge
         self.rooms = {}
@@ -485,6 +489,7 @@ class Lobby:
             self, table_id, self.seats, self.hands, self.seconds, self.bots,
             model=self.model, model_port=self.model_port,
             personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
+            tournament=self.tournament,
         )
         self.audit(table_id, "table-opened", seats=self.seats)
         return table_id
@@ -793,6 +798,9 @@ def main():
     parser.add_argument("--claim-ttl", type=float, default=900.0,
                         help="seconds of claim inactivity before the seat is auto-released "
                              "(default 900 = 15 minutes; 0 disables)")
+    parser.add_argument("--tournament", action="store_true",
+                        help="play on to a single survivor instead of ending the table "
+                             "when the first stack hits zero")
     parser.add_argument("--tables", type=int, default=1, help="tables open at launch")
     parser.add_argument("--model", help="use an OpenAI-compatible LLM for the 6 persona bot seats")
     parser.add_argument("--model-port", type=int, default=18933, help="local model endpoint port")
@@ -814,7 +822,8 @@ def main():
     lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
                   seconds=args.seconds, bots=True, model=args.model,
                   model_port=args.model_port, personas=personas, fast=args.fast,
-                  chain_bridge=chain_bridge, claim_ttl=args.claim_ttl)
+                  chain_bridge=chain_bridge, claim_ttl=args.claim_ttl,
+                  tournament=args.tournament)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))

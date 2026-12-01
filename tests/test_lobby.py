@@ -123,6 +123,16 @@ def test_claim_ttl_rejects_negative_values(tmp_path):
         Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, claim_ttl=-5)
 
 
+def test_tournament_mode_reaches_the_table_session(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    assert room.tournament is True
+    assert room.session.tournament is True
+    plain = Lobby(tmp_path / "plain", seats=2, hands=3, seconds=100, bots=False)
+    assert plain.rooms[1].session.tournament is False
+
+
 def test_coaching_guides_scripted_seats():
     from gateway.agent import apply_coaching
 
