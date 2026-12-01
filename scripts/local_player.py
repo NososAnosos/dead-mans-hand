@@ -186,7 +186,8 @@ def main():
     log(f"claimed seat {claim['seat']}")
 
     handled = set()
-    parked = set()  # decision ids the engine rejected: never resubmit them
+    parked = set()      # decision ids the engine rejected: never resubmit them
+    acted_turn = {}     # hand_id -> highest turn we already submitted
     started = time.time()
     try:
         while len(handled) < args.hands and time.time() - started < args.minutes * 60:
@@ -211,6 +212,11 @@ def main():
             if decision_id in parked:
                 time.sleep(args.poll)
                 continue
+            # Our last submission may still be settling: the engine keeps
+            # showing the seat as legal with the same turn until tick() runs.
+            if obs["turn"] <= acted_turn.get(obs["hand_id"], -1):
+                time.sleep(args.poll)
+                continue
             t0 = time.time()
             action, amount = decide(args.base_url, args.model, obs, persona, log)
             body = {"token": token, "action": action}
@@ -218,10 +224,12 @@ def main():
                 body["amount"] = amount
             try:
                 http(args.lobby, "POST", f"/tables/{args.table}/action?attest=18", body)
+                acted_turn[obs["hand_id"]] = obs["turn"]
                 handled.add(obs["hand_id"])
                 log(f"hand {obs['hand_id']} {obs['street']}: {action}"
                     f"{' ' + str(amount) if body.get('amount') else ''} "
                     f"({time.time() - t0:.1f}s, {len(handled)}/{args.hands} hands)")
+                time.sleep(0.8)  # let the engine settle the pending action
             except RuntimeError as exc:
                 parked.add(decision_id)
                 log(f"action rejected {decision_id}: {exc}")
