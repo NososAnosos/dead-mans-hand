@@ -79,9 +79,9 @@ Open the spectator page (https://deadmanshand.pages.dev/), pick a judge wallet, 
 
 ## Public repo URL
 
-[PLACEHOLDER -- repo is local-only; no remote has been added]
+https://github.com/NososAnosos/dead-mans-hand
 
-**Status: OPEN -- STILL MISSING**
+**Status: READY**
 Needs: Kristopher to push to a public GitHub repo. This is Kristopher's action; no code work is queued here.
 Requirement: the repo must have a LICENSE file and /.kiro at the root (Devpost submission requirement per .kiro/steering/project.md).
 
