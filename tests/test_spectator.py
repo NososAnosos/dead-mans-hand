@@ -271,11 +271,11 @@ def test_page_assets_are_served_with_gate_and_disclosures():
         html = raw.decode()
         # The served page is the committed Vite build of web/.
         assert html == (PAGE / "app" / "index.html").read_text(encoding="utf-8")
-        asset_paths = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+        asset_paths = re.findall(r'(?:src|href)="(?:\./|/)(assets/[^"]+)"', html)
         assert len(asset_paths) == 2  # one JS bundle, one CSS bundle
         assets = {}
         for path in asset_paths:
-            status, headers, body = fetch(port, path)
+            status, headers, body = fetch(port, "/" + path)
             assert status == 200, path
             kind = "text/javascript" if path.endswith(".js") else "text/css"
             assert headers["content-type"].startswith(kind), path
@@ -322,8 +322,13 @@ def test_page_is_dependency_free():
     jsx = APP_JSX
     cards_jsx = (ROOT / "web" / "src" / "Cards.jsx").read_text(encoding="utf-8")
     # Only same-origin bundle assets; external URLs appear only as plain links.
-    assert re.findall(r'<script[^>]*\ssrc="([^"]+)"', html)[0].startswith("/assets/")
-    assert re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html)[0].startswith("/assets/")
+    # Paths may be root-absolute ("/assets/...") or relative ("./assets/...")
+    # depending on the Vite base; both resolve same-origin (base "./" lets one
+    # build serve the Pages root and the kbird.ai /dmh-table/ embed).
+    script_src = re.findall(r'<script[^>]*\ssrc="([^"]+)"', html)[0]
+    style_href = re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html)[0]
+    for asset in (script_src, style_href):
+        assert asset.startswith(("/assets/", "./assets/")), asset
     assert "<img" not in jsx and "<iframe" not in jsx
     assert "<img" not in cards_jsx and "<iframe" not in cards_jsx
     assert "url(" not in css and "@import" not in css and "@font-face" not in css

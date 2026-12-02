@@ -7,6 +7,9 @@ __pycache__/
 dist/
 build/
 
+# Wrangler local cache holds wrangler-account.json (Cloudflare account details)
+.wrangler/
+
 # Large music source files stay out of git; compressed cuts ship with the spectator build
 music/source/
 

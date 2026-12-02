@@ -119,13 +119,15 @@ body {
 .app-shell {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
-  overflow: hidden;
+  min-height: 100dvh;
   background: var(--steel);
 }
 
 .app-bar {
   flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -257,15 +259,241 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .gate-wa { display: block; margin: 14px 0; font-family: var(--mono); font-size: 13px; cursor: pointer; }
 .gate-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .gate-refused { color: #ea9e97; font-family: var(--mono); font-size: 13px; }
+.wc-unconfigured { color: var(--bone-dim); font-family: var(--mono); font-size: 11px; margin: 8px 0 0; opacity: 0.85; }
 
 /* ---- main workspace (table fills screen + right tabbed drawer) ---- */
 
 .app-workspace {
-  flex: 1;
-  min-height: 0;
+  /* One screen of table under the sticky bar: the whole felt and the drawer
+     fit without scrolling once the hero is out of view. */
+  flex: 0 0 auto;
+  /* Fit one screen, but never balloon on a tall monitor: a compact felt reads
+     better than a big empty one. */
+  height: min(calc(100dvh - 41px), 540px);
+  min-height: 470px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 370px;
   gap: 0;
+}
+
+/* ---- site chrome: hero, roster, soundtrack ---- */
+
+.site-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: 320px;
+  background: #14120f;
+  border-bottom: 1px solid #796344;
+}
+
+.site-hero-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 74%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 53%;
+  z-index: -2;
+  opacity: 0.9;
+}
+
+.site-hero-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #100e0c 16%, rgba(16, 14, 12, 0.74) 48%, rgba(16, 14, 12, 0.18) 82%);
+}
+
+.site-hero-inner {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 34px 28px;
+}
+
+.site-hand {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 22px;
+  color: var(--amber);
+}
+
+.site-hero h1 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: clamp(34px, 5.6vw, 62px);
+  line-height: 1.05;
+  color: #f4ebda;
+}
+
+.site-hero h1 em {
+  font-style: italic;
+  color: var(--amber);
+}
+
+.site-tagline {
+  margin: 0 0 22px;
+  max-width: 34ch;
+  font-size: 19px;
+  color: #c1b6a4;
+}
+
+.site-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.site-button {
+  border: 0;
+  border-radius: 2px;
+  padding: 12px 24px;
+  background: var(--amber);
+  color: #171613;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.site-button:hover { background: #ffd991; }
+
+.site-link {
+  color: var(--amber);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(230, 179, 105, 0.4);
+  padding-bottom: 2px;
+}
+
+.site-section {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 46px 28px;
+  border-top: 1px solid var(--line);
+}
+
+.site-section h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  color: #f4ebda;
+}
+
+.site-roster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+}
+
+.site-section-copy p,
+.site-note {
+  margin: 0;
+  color: #c1b6a4;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.site-roster-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.site-roster-list li {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: var(--steel-2);
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--bone);
+}
+
+.site-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 26px;
+  margin-top: 18px;
+}
+
+.site-player {
+  border: 1px solid var(--line);
+  background: var(--steel-2);
+  padding: 14px;
+}
+
+.site-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.site-track-label {
+  margin: 0 0 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--formalin);
+}
+
+.site-controls h3 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  color: #f4ebda;
+}
+
+.site-controls audio { width: 100%; }
+
+.site-playlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  background: var(--steel-2);
+}
+
+.site-playlist a {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  color: var(--bone);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(52, 66, 61, 0.6);
+  font-size: 14px;
+}
+
+.site-playlist li:last-child a { border-bottom: 0; }
+
+.site-playlist a:hover { background: var(--steel-3); }
+
+.site-playlist a[aria-current="true"] { color: var(--amber); background: rgba(221, 166, 64, 0.08); }
+
+.site-track-number,
+.site-duration {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--bone-dim);
+}
+
+@media (max-width: 860px) {
+  .site-hero-art { width: 100%; opacity: 0.55; }
+  .site-roster,
+  .site-deck { grid-template-columns: minmax(0, 1fr); }
 }
 
 .tray-stage {
@@ -291,7 +519,7 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .tray {
   position: relative;
   flex: 1;
-  min-height: 520px;
+  min-height: 0;
   overflow: hidden;
   background:
     radial-gradient(ellipse at 50% 48%, rgba(44, 72, 62, 0.44) 0%, rgba(22, 32, 29, 0.78) 58%, rgba(14, 18, 17, 0.98) 100%),
@@ -301,7 +529,7 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 }
 .tray-rail {
   position: absolute;
-  inset: 28px 42px;
+  inset: 20px 30px;
   border: 1px solid rgba(127, 181, 166, 0.16);
   border-radius: 130px;
   box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(0, 0, 0, 0.35);
@@ -310,7 +538,7 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 
 .tray-center {
   position: absolute; left: 50%; top: 49%; transform: translate(-50%, -50%); z-index: 1;
-  text-align: center; width: min(440px, 66%);
+  text-align: center; width: min(500px, 68%);
   border: 1px solid rgba(127, 181, 166, 0.24);
   padding: 14px 12px 12px;
   background: rgba(16, 21, 20, 0.86);
@@ -473,7 +701,7 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 /* ---- compact seats fitted to 100dvh ---- */
 
 .seat {
-  position: absolute; width: 176px; text-align: center; z-index: 2;
+  position: absolute; width: 164px; text-align: center; z-index: 2;
   transition: opacity 220ms ease;
 }
 .seat.pos-0 { left: 50%; bottom: 10px; transform: translateX(-50%); }
@@ -484,7 +712,7 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .seat.pos-5 { right: 16px; bottom: 16px; }
 .tray[data-seats="2"] .seat.pos-1 { left: 50%; top: 12px; bottom: auto; transform: translateX(-50%); }
 
-.seat-cards { display: flex; gap: 4px; justify-content: center; min-height: 60px; margin-bottom: 4px; }
+.seat-cards { display: flex; gap: 4px; justify-content: center; min-height: 54px; margin-bottom: 3px; }
 .seat-plate {
   position: relative;
   display: flex; flex-direction: column; gap: 2px; width: 100%;

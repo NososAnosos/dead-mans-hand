@@ -563,10 +563,12 @@ def lobby_handler(lobby):
                 if path == "/lobby.json":
                     return self.reply(200, lobby.summary())
                 if path == "/auth/siwe-nonce":
-                    address = parse_qs(urlsplit(self.path).query).get("address", [""])[0]
+                    params = parse_qs(urlsplit(self.path).query)
+                    address = params.get("address", [""])[0]
+                    domain = params.get("domain", [None])[0]
                     if not address.startswith("0x") or len(address) != 42:
                         raise Reject(400, "address must be a 0x Ethereum address")
-                    message, nonce = _siwe_build_message(address)
+                    message, nonce = _siwe_build_message(address, domain=domain)
                     return self.reply(200, {"message": message, "nonce": nonce})
                 if path == "/chain/status":
                     if lobby.chain_bridge is None:

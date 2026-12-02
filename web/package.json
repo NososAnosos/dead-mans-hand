@@ -4,11 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "prebuild": "cd .. && python3 scripts/lint_copy.py web/index.html web/src/App.jsx web/src/Cards.jsx web/src/lobby.jsx web/src/main.jsx web/src/styles.css web/src/tableState.js",
+    "prebuild": "cd .. && python3 scripts/lint_copy.py web/index.html web/src/App.jsx web/src/Cards.jsx web/src/lobby.jsx web/src/main.jsx web/src/styles.css web/src/tableState.js web/src/walletConnect.js",
     "dev": "vite --port 8479 --host 127.0.0.1",
     "build": "vite build"
   },
   "dependencies": {
+    "@walletconnect/ethereum-provider": "^2.26.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

@@ -9,11 +9,13 @@ from eth_account import Account
 from eth_account.messages import encode_defunct
 
 from gateway.siwe import (
+    ALLOWED_DOMAINS,
     DOMAIN,
     STATEMENT,
     SiweError,
     _used_nonces,
     build_message,
+    resolve_domain,
     verify_message,
 )
 
@@ -115,7 +117,7 @@ class TestExpiredMessage:
 
 class TestWrongDomain:
     def test_wrong_domain_fails(self):
-        """A message whose domain is not DOMAIN must be rejected even if signature is valid."""
+        """A message whose domain is not on the allowlist must be rejected even if the signature is valid."""
         _fresh_state()
         address, privkey = _make_account()
 
@@ -129,3 +131,56 @@ class TestWrongDomain:
 
         with pytest.raises(SiweError, match="wrong domain"):
             verify_message(wrong_message, sig)
+
+
+class TestAllowedDomains:
+    def test_kbird_embed_signs_in(self):
+        """The iframe host (kbird.ai) gets a message naming itself and verifies."""
+        _fresh_state()
+        address, privkey = _make_account()
+
+        message, _nonce = build_message(address, domain="kbird.ai")
+        assert message.splitlines()[0].startswith("kbird.ai wants you to sign in")
+        assert "URI: https://kbird.ai" in message
+
+        sig = _sign(message, privkey)
+        assert verify_message(message, sig).lower() == address.lower()
+
+    def test_hostname_is_normalized(self):
+        """Case and a trailing dot resolve to the canonical allowlisted host."""
+        _fresh_state()
+        address, privkey = _make_account()
+
+        message, _nonce = build_message(address, domain="KBIRD.AI.")
+        assert "kbird.ai wants you to sign in" in message
+        sig = _sign(message, privkey)
+        verify_message(message, sig)
+
+    def test_unlisted_host_falls_back_to_default(self):
+        """An unknown page host must never produce an arbitrary sign-in domain."""
+        _fresh_state()
+        address, _privkey = _make_account()
+
+        message, _nonce = build_message(address, domain="evil.example.com")
+        assert f"{DOMAIN} wants you to sign in" in message
+        assert "evil.example.com" not in message
+
+    def test_uri_must_match_domain(self):
+        """An allowlisted domain with a URI pointing elsewhere is rejected."""
+        _fresh_state()
+        address, privkey = _make_account()
+
+        message, _nonce = build_message(address)
+        mixed = message.replace("URI: https://" + DOMAIN, "URI: https://kbird.ai", 1)
+        sig = _sign(mixed, privkey)
+
+        with pytest.raises(SiweError, match="wrong domain"):
+            verify_message(mixed, sig)
+
+    def test_resolve_domain_allowlist(self):
+        assert resolve_domain("kbird.ai") == "kbird.ai"
+        assert resolve_domain("www.kbird.ai") == "www.kbird.ai"
+        assert resolve_domain("deadmanshand.pages.dev") == "deadmanshand.pages.dev"
+        assert resolve_domain("127.0.0.1") == DOMAIN
+        assert resolve_domain(None) == DOMAIN
+        assert ALLOWED_DOMAINS == {"deadmanshand.pages.dev", "kbird.ai", "www.kbird.ai"}

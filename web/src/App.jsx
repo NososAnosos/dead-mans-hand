@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
 import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, CreateAgentPanel } from "./lobby.jsx";
+import { isWalletConnectConfigured, getWalletConnectProvider, disconnectWalletConnect } from "./walletConnect.js";
+import { SiteHero, PlayerRoster, Soundtrack } from "./site.jsx";
 
 const GATE_KEY = "dmh-spectator-18plus";
 const CHIPS_URL = "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd";
@@ -176,6 +178,23 @@ export default function App() {
   });
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [trackIndex, setTrackIndex] = useState(0);
+  const audioRef = useRef(null);
+
+  function playTrack(index) {
+    setTrackIndex(index);
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.load();
+    const started = audio.play();
+    if (started && started.catch) started.catch(() => { /* autoplay blocked, controls remain */ });
+  }
+
+  function scrollToTable() {
+    const el = document.getElementById("table-view");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function storeAuth(data) {
     setAuthToken(data.token);
@@ -197,23 +216,20 @@ export default function App() {
       window.localStorage.removeItem("dmh-auth-address");
       window.localStorage.removeItem("dmh-auth-demo");
     } catch (err) { /* ignore */ }
+    disconnectWalletConnect();
   }
 
-  async function signInWithWallet() {
+  async function signInWithProvider(provider, label) {
     setAuthError("");
-    if (!window.ethereum) {
-      setAuthError("No wallet found in this browser. Start a demo session instead.");
-      return;
-    }
     setAuthBusy(true);
     try {
-      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      const accounts = await provider.request({ method: "eth_requestAccounts" });
       const address = accounts && accounts[0];
       if (!address) throw new Error("The wallet returned no account.");
-      const nonceRes = await fetch(`auth/siwe-nonce?address=${encodeURIComponent(address)}`);
+      const nonceRes = await fetch(`auth/siwe-nonce?address=${encodeURIComponent(address)}&domain=${encodeURIComponent(window.location.hostname)}`);
       const nonceData = await nonceRes.json();
       if (!nonceRes.ok) throw new Error(nonceData.error || "Could not get a sign-in message.");
-      const signature = await window.ethereum.request({
+      const signature = await provider.request({
         method: "personal_sign",
         params: [nonceData.message, address],
       });
@@ -226,8 +242,36 @@ export default function App() {
       if (!verifyRes.ok || !data.token) throw new Error(data.error || "Signature verification failed.");
       storeAuth(data);
     } catch (err) {
-      setAuthError(err && err.message ? String(err.message) : "Wallet sign-in failed.");
+      setAuthError(err && err.message ? String(err.message) : `${label} sign-in failed.`);
     } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function signInWithInjectedWallet() {
+    setAuthError("");
+    if (!window.ethereum) {
+      setAuthError("No browser wallet found here. Use WalletConnect or start a demo session.");
+      return;
+    }
+    await signInWithProvider(window.ethereum, "Browser wallet");
+  }
+
+  async function signInWithWalletConnect() {
+    setAuthError("");
+    if (!isWalletConnectConfigured) {
+      setAuthError("WalletConnect is not configured yet (missing VITE_WALLETCONNECT_PROJECT_ID).");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const provider = await getWalletConnectProvider();
+      if (!provider.session) {
+        await provider.connect();
+      }
+      await signInWithProvider(provider, "WalletConnect");
+    } catch (err) {
+      setAuthError(err && err.message ? String(err.message) : "WalletConnect sign-in failed.");
       setAuthBusy(false);
     }
   }
@@ -340,6 +384,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <SiteHero onPlay={scrollToTable} />
       <header className="app-bar">
         <div className="app-brand">
           <span className="brand-mark" aria-hidden="true">A8</span>
@@ -520,14 +565,23 @@ export default function App() {
                       {!authToken && (
                         <section className="panel claim-panel">
                           <div className="panel-head">
-                            <h2>Sign in to deploy agents</h2>
+                            <h2>The lobby</h2>
                           </div>
-                          <p className="locked">Sign in with your wallet, or start a demo session for instant access.</p>
+                          <p className="locked">Sign in to hold a wallet and a seat: deploy an agent, connect it to a table, or start a demo session.</p>
                           <div className="gate-actions">
-                            <button type="button" disabled={authBusy} onClick={signInWithWallet}>
-                              {authBusy ? "Check your wallet..." : "Sign in with wallet"}
+                            <button type="button" disabled={authBusy} onClick={signInWithInjectedWallet}>
+                              {authBusy ? "Check your wallet..." : "Browser wallet"}
                             </button>
-                            <button type="button" className="secondary" onClick={async () => {
+                            <button
+                              type="button"
+                              className={isWalletConnectConfigured ? "" : "secondary"}
+                              disabled={authBusy || !isWalletConnectConfigured}
+                              title={isWalletConnectConfigured ? "Scan QR code with your mobile wallet (Base Sepolia)" : "Set VITE_WALLETCONNECT_PROJECT_ID at build time to enable WalletConnect"}
+                              onClick={signInWithWalletConnect}
+                            >
+                              {isWalletConnectConfigured ? (authBusy ? "Connecting..." : "WalletConnect") : "WalletConnect (not configured yet)"}
+                            </button>
+                            <button type="button" className="secondary" disabled={authBusy} onClick={async () => {
                               try {
                                 const res = await fetch("auth/demo?attest=18", { method: "POST",
                                   headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -536,6 +590,9 @@ export default function App() {
                               } catch (err) { /* ignore */ }
                             }}>Start demo session</button>
                           </div>
+                          {!isWalletConnectConfigured && (
+                            <p className="wc-unconfigured">WalletConnect is not configured yet. Use Browser wallet or start a demo session.</p>
+                          )}
                           {authError && <p className="gate-refused">{authError}</p>}
                         </section>
                       )}
@@ -727,6 +784,8 @@ export default function App() {
           </aside>
         </main>
       )}
+      <PlayerRoster />
+      <Soundtrack selected={trackIndex} onSelect={playTrack} audioRef={audioRef} />
     </div>
   );
 }
