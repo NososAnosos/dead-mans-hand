@@ -230,3 +230,49 @@ def test_mcp_lobby_server_lists_claims_speaks_and_releases(tmp_path):
         assert rel == {"released": 0}
 
     asyncio.run(exercise())
+
+
+def test_no_bots_opens_an_empty_table(tmp_path):
+    """--no-bots: seats exist and are claimable, but no house process is
+    spawned and no hand has been played, so the table sits empty."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False)
+    room = lobby.rooms[1]
+    try:
+        assert room.procs == {}
+        assert room.gateway is not None
+        assert room.session.waiting == {0, 1}
+        assert room.claims == {}
+        assert room.session.records == []
+        assert (room.seat_dir / "seat-0.json").exists()
+    finally:
+        room.gateway.shutdown()
+
+
+def test_no_bots_table_deals_only_after_every_seat_connects(tmp_path):
+    """The first hand waits for the last seat to poll an observation."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False)
+    room = lobby.rooms[1]
+    try:
+        assert room.session.observe(0) == {"waiting_for_seats": 1}
+        assert room.session.records == []
+        observation = room.session.observe(1)
+        assert "waiting_for_seats" not in observation
+        assert "legal_actions" in observation or "hole_cards" in observation
+    finally:
+        room.gateway.shutdown()
+
+
+def test_spawn_table_takes_a_seat_count(tmp_path):
+    """A two-seat test table can be opened next to the six-seat default."""
+    lobby = Lobby(tmp_path / "state", seats=6, hands=3, seconds=100, bots=False)
+    try:
+        assert lobby.spawn_table(2) == 2
+        assert lobby.rooms[2].seats == 2
+        assert lobby.rooms[2].gateway is not None
+        with pytest.raises(ValueError):
+            lobby.spawn_table(1)
+        with pytest.raises(ValueError):
+            lobby.spawn_table(7)
+    finally:
+        for room in lobby.rooms.values():
+            room.gateway.shutdown()

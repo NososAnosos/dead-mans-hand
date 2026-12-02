@@ -104,8 +104,10 @@ class Room:
         self.seat_dir = lobby.state_dir / f"table-{table_id}"
         self.source = LiveSource(self.session, names=self.names, status_dir=self.seat_dir)
         self.gateway = None
-        if bots:
-            self._start_gateway()
+        # The gateway is what claims, observations and actions ride on, so it
+        # starts whether or not house bots fill the seats. With bots off the
+        # table opens empty and deals once every seat has connected.
+        self._start_gateway()
 
     # -- live stats hook -------------------------------------------------
 
@@ -444,8 +446,12 @@ class Room:
             done = self.session.done
             hands = len(self.session.records)
             current = self.session.hand_id
+            waiting = len(self.session.waiting)
         return {"id": self.id, "seats": self.seats, "done": done,
                 "hands_done": hands, "current_hand": current,
+                # Seats that have not connected yet: the deal holds until this
+                # reaches zero, which is what an empty table looks like.
+                "waiting": waiting, "connected": self.seats - waiting,
                 "roles": self.roles,
                 "names": self.names,
                 "bot_wallets": self.bot_wallets,
@@ -482,16 +488,19 @@ class Lobby:
         self.strategies_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.spawn_table()
 
-    def spawn_table(self):
+    def spawn_table(self, seats=None):
+        seats = self.seats if seats is None else seats
+        if type(seats) is not int or not 2 <= seats <= 6:
+            raise ValueError("a table needs 2 to 6 seats")
         table_id = self._next_id
         self._next_id += 1
         self.rooms[table_id] = Room(
-            self, table_id, self.seats, self.hands, self.seconds, self.bots,
+            self, table_id, seats, self.hands, self.seconds, self.bots,
             model=self.model, model_port=self.model_port,
             personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
             tournament=self.tournament,
         )
-        self.audit(table_id, "table-opened", seats=self.seats)
+        self.audit(table_id, "table-opened", seats=seats)
         return table_id
 
     def audit(self, table_id, kind, **fields):
@@ -709,7 +718,10 @@ def lobby_handler(lobby):
                     return self.reply(200, {"token": sess.token, "address": sess.address,
                                             "is_demo": False})
                 if path == "/tables":
-                    return self.reply(200, {"table": lobby.spawn_table()})
+                    seats = body.get("seats")
+                    if seats is not None and (type(seats) is not int or not 2 <= seats <= 6):
+                        raise Reject(400, "seats must be an integer from 2 to 6")
+                    return self.reply(200, {"table": lobby.spawn_table(seats)})
                 if path == "/chain/escrow-test":
                     if lobby.chain_bridge is None:
                         raise Reject(503, "Base Sepolia chain bridge not enabled")
@@ -807,6 +819,9 @@ def main():
     parser.add_argument("--model", help="use an OpenAI-compatible LLM for the 6 persona bot seats")
     parser.add_argument("--model-port", type=int, default=18933, help="local model endpoint port")
     parser.add_argument("--fast", action="store_true", help="release actions immediately on submit")
+    parser.add_argument("--no-bots", action="store_true",
+                        help="open tables with empty seats: no house bots, no dealing until "
+                             "every seat has connected")
     args = parser.parse_args()
 
     personas = None
@@ -822,15 +837,16 @@ def main():
         chain_bridge = None
 
     lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
-                  seconds=args.seconds, bots=True, model=args.model,
+                  seconds=args.seconds, bots=not args.no_bots, model=args.model,
                   model_port=args.model_port, personas=personas, fast=args.fast,
                   chain_bridge=chain_bridge, claim_ttl=args.claim_ttl,
                   tournament=args.tournament)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))
+    fill = "empty seats, agents connect" if args.no_bots else "bot-filled"
     print(f"Lobby on http://{args.host}:{server.server_port}/ ({len(lobby.rooms)} table(s), "
-          f"bot-filled, claims open)", flush=True)
+          f"{fill}, claims open)", flush=True)
     try:
         server.serve_forever(poll_interval=0.1)
     except KeyboardInterrupt:

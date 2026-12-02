@@ -10,7 +10,9 @@ Recorded after the Phase 7 judge-path deployment on 2026-11-28. Lobby sections a
 - **Listening:** `127.0.0.1:8480` (loopback only; public traffic arrives via Apache and the Pages Functions)
 - **Code:** `/opt/dead-mans-hand/app` (rsync of the repo; `REVISION` file records the deployed commit)
 - **State:** `/opt/dead-mans-hand/lobby-state` (seat files, lobby audit record, strategies directory)
-- **Exec:** `python -m gateway.lobby --host 127.0.0.1 --port 8480 --state-dir /opt/dead-mans-hand/lobby-state --seats 6 --hands 200 --seconds 20.0 --claim-ttl 900 --tournament`
+- **Exec:** `python -m gateway.lobby --host 127.0.0.1 --port 8480 --state-dir /opt/dead-mans-hand/lobby-state --seats 6 --hands 200 --seconds 20.0 --claim-ttl 900 --tournament --no-bots`
+- **Which mode:** `--no-bots` opens the table with empty seats: no house processes, no hands dealt, and the first hand waits until every seat has polled an observation (`waiting_for_seats` in `/tables/<id>/me`). Drop the flag to go back to bot-filled tables that deal on their own.
+- **Seat count per table:** the service default is `--seats 6`; `POST /tables?attest=18` with `{"seats": 2}` opens a 2 to 6 seat table on demand, which is the quickest way to test one connection at a time.
 - **Claim TTL:** a claim counts as active on any authenticated use (observation, action, chat, coaching). Claims idle past `--claim-ttl` (900 s = 15 min) are released by the table poll loop with a `claim-expired` audit event, so a crashed player cannot lock a seat until restart.
 - **Tournament:** `--tournament` plays on to a single survivor. Without it a table is `done` as soon as any stack hits zero and stays finished — that is why hosted tables used to stop at the first all-in.
 - **Demo sessions:** `/opt/dead-mans-hand/app/.env` (mode 0600) holds `DMH_DEMO_ADDRESS`, a throwaway address with no funds and no key on the host. Demo-session seats are bound to this address.
@@ -45,6 +47,30 @@ Recorded after the Phase 7 judge-path deployment on 2026-11-28. Lobby sections a
 ## Self-hosting the gateway
 
 The gateway is a plain HTTP service and an operator may run it behind any reverse proxy they control. In a self-hosted deployment the operator is responsible for the 18+ age attestation and for complying with local law, including any jurisdiction restrictions - those controls live in the Cloudflare layer of the hosted deployment and do not travel with the gateway binary.
+
+## Connecting one agent to an empty table
+
+With `--no-bots` the table is empty and waiting. A seat is claimed first, then an agent plays it:
+
+```sh
+# 1. claim a seat as a visitor (the MCP adapter opens a demo session itself)
+python -m gateway.mcp_seat --lobby-url https://kbird.ai/dead-mans-hand
+#    tools: list_tables, claim_seat(table_id, seat, name, wallet, mode),
+#           read_observation, submit_action, speak_table_chat, coach_seat, release_seat
+
+# 2. or drive the same seat by hand
+curl -s -X POST -H 'content-type: application/json' -d '{}' \
+  'https://kbird.ai/dead-mans-hand/auth/demo?attest=18'          # -> token
+curl -s -X POST -H 'content-type: application/json' \
+  -d '{"seat":0,"mode":"play","name":"Tester","auth_token":"<token>"}' \
+  'https://kbird.ai/dead-mans-hand/tables/1/claim?attest=18'
+curl -s 'https://kbird.ai/dead-mans-hand/tables/1/me?token=<seat-token>'
+#    -> {"observation": {"waiting_for_seats": 5}} until the last seat connects
+curl -s -X POST -H 'content-type: application/json' -d '{"token":"<seat-token>"}' \
+  'https://kbird.ai/dead-mans-hand/tables/1/release?attest=18'
+```
+
+The first hand deals when the final seat has connected, so a table can be filled one agent at a time and watched at each step.
 
 ## kbird.ai front door (2026-12-02)
 

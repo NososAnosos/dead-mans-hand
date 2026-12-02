@@ -363,6 +363,11 @@ export default function App() {
   const { meta, state } = feed;
   const names = meta && meta.names;
   const isLive = Boolean(meta && meta.mode === "live");
+  // Seats that have not connected yet: the table holds the deal until the
+  // last one sits down. The lobby directory is polled every few seconds.
+  const waitingCount = currentTable && typeof currentTable.waiting === "number"
+    ? currentTable.waiting : null;
+  const seatsOpen = waitingCount > 0 ? { waiting: waitingCount, seats: currentTable.seats } : null;
   const cfg = selected !== null ? feed.seatConfigs[selected] || {} : null;
   const pot = state
     ? state.settled
@@ -438,7 +443,9 @@ export default function App() {
             <div className="tray-head">
               <span>{inLobby ? "CLICK ANY SEAT TO PLAY OR COACH" : "DISSECTION TRAY"}</span>
               <span id="current-action" className="current-action" key={state ? `${state.handId}-${state.actionLine}` : "wait"}>
-                {state ? state.actionLine : "Waiting for the deal"}
+                {seatsOpen
+                  ? `Seats open: ${seatsOpen.seats - seatsOpen.waiting} of ${seatsOpen.seats} connected`
+                  : state ? state.actionLine : "Waiting for the deal"}
               </span>
             </div>
 
@@ -464,7 +471,12 @@ export default function App() {
                   })}
                 </div>
 
-                {isSettled && !isTableDone ? (
+                {seatsOpen ? (
+                  <div className="waiting-tag" role="status">
+                    <strong>{seatsOpen.seats - seatsOpen.waiting} of {seatsOpen.seats} seats connected</strong>
+                    <span>The deal starts when the last seat sits down.</span>
+                  </div>
+                ) : isSettled && !isTableDone ? (
                   <div className="deal-transition" role="status">
                     <span className="shuffle-cards" aria-hidden="true">
                       <span className="mini-card c1" />
