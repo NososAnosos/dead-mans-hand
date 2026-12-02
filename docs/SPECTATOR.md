@@ -87,8 +87,8 @@ For local debugging and operator runs, live mode supports three optional flags:
 - `--chat` and `--name NAME` (on `gateway.agent`): enable turn-coupled shared table chat over authenticated `GET /chat` and `POST /chat` with server-side per-hand caps and reply-on-bait cooldowns; `LiveSource` streams messages as `chat` events into the Table chat panel.
 - Clicking any seat in the roster bar or on the felt opens a read-only config inspector showing its driver and style prompt (observer-only; never exposed on public feeds).
 
-## Left for later
+## Notes
 
-- Public deployment (Cloudflare Pages or similar) and a public demo table; the static page would then need its feed origin and the two linked docs copied next to it. The Washington geoblock is already enforced server-side on the feed and at the edge by the `CF-Region` header check.
-- The ratings panel is wired to `/ratings.json`, which currently serves the committed placeholder; Phase 6 writes real ratings there.
+- **Public spectator and lobby are live at https://deadmanshand.pages.dev/** (Cloudflare Pages, deployed 2026-11-27, commit `7c6d437`). The page proxies `/lobby.json`, `/tables/*`, `/auth/*`, `/chain/*`, and `/healthz` to the hosted lobby service. The Washington geoblock is enforced at the edge via the `CF-Region` header and server-side on the feed.
+- The ratings panel is wired to `/ratings.json`, which serves the Phase 6 published ratings.
 - Receipt-matched live mode: live tables stream settlements today; matching them to on-chain receipts live (as the replay already does) comes with the first public funded table.
