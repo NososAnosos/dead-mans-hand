@@ -1,6 +1,6 @@
 # How I Used Kiro
 
-DRAFT -- pending Kristopher's approval, do not paste into Devpost.
+APPROVED by Kristopher 2026-12-01 -- cleared for Devpost.
 
 Assembled: 2026-12-01 (K4 session).
 Source: K0-K3 session records (docs/KIRO-SESSION-K0.md through docs/KIRO-SESSION-K3-FOLLOWUP.md). Every claim below maps to a session document. The earlier "How I used Kiro" draft from the Nov 27 readiness pack is superseded and must not be used: it described Kiro working phase by phase through the build, which does not match the actual session record.
