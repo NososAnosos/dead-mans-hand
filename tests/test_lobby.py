@@ -276,3 +276,45 @@ def test_spawn_table_takes_a_seat_count(tmp_path):
     finally:
         for room in lobby.rooms.values():
             room.gateway.shutdown()
+
+
+def test_stale_table_is_pruned_but_the_newest_and_claimed_ones_stay(tmp_path):
+    """A quiet table past its TTL is closed; a claimed one and the newest stay."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, table_ttl=60)
+    try:
+        first = lobby.rooms[1]
+        second_id = lobby.spawn_table()
+        third_id = lobby.spawn_table()
+        # age the two older tables past the TTL
+        first.created_at -= 120
+        lobby.rooms[second_id].created_at -= 120
+        lobby.rooms[second_id].claim(0, "play", "Ada", WALLET)
+
+        closed = lobby.prune_tables(now=time.time())
+
+        assert closed == [1]
+        assert 1 not in lobby.rooms
+        assert second_id in lobby.rooms            # has a claim
+        assert third_id in lobby.rooms             # newest table
+        assert [e["kind"] for e in lobby.audit_log].count("table-closed") == 1
+    finally:
+        for room in lobby.rooms.values():
+            room.gateway.shutdown()
+
+
+def test_table_ttl_zero_disables_pruning(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, table_ttl=0)
+    try:
+        lobby.spawn_table()
+        for room in lobby.rooms.values():
+            room.created_at -= 10 ** 6
+        assert lobby.prune_tables(now=time.time()) == []
+        assert len(lobby.rooms) == 2
+    finally:
+        for room in lobby.rooms.values():
+            room.gateway.shutdown()
+
+
+def test_table_ttl_rejects_negative_values(tmp_path):
+    with pytest.raises(ValueError):
+        Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, table_ttl=-1)

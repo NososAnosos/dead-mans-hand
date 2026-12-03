@@ -74,7 +74,14 @@ export function Soundtrack({ selected, onSelect, audioRef }) {
           <div className="site-controls">
             <p className="site-track-label">Selected track</p>
             <h3 id="site-song" aria-live="polite">{track.title}</h3>
-            <audio ref={audioRef} controls preload="none" src={track.src} aria-labelledby="site-song" />
+            <audio
+              ref={audioRef}
+              controls
+              preload="none"
+              src={track.src}
+              aria-labelledby="site-song"
+              onEnded={() => onSelect((selected + 1) % TRACKS.length)}
+            />
           </div>
         </div>
         <ol className="site-playlist" aria-label="Soundtrack tracks">

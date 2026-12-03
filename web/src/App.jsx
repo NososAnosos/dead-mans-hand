@@ -180,15 +180,23 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
   const audioRef = useRef(null);
+  const wantsMusic = useRef(false);
 
+  // A track change only starts audio after a click: the page never plays on
+  // load. The element re-renders with the new src, so load and play happen
+  // here rather than in the click handler.
   function playTrack(index) {
+    wantsMusic.current = true;
     setTrackIndex(index);
+  }
+
+  useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !wantsMusic.current) return;
     audio.load();
     const started = audio.play();
     if (started && started.catch) started.catch(() => { /* autoplay blocked, controls remain */ });
-  }
+  }, [trackIndex]);
 
   function scrollToTable() {
     const el = document.getElementById("table-view");

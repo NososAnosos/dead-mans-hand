@@ -69,6 +69,7 @@ class Room:
                  tournament=False):
         self.lobby = lobby
         self.id = table_id
+        self.created_at = time.time()
         self.seats = seats
         self.model = model
         self.model_port = model_port
@@ -468,9 +469,12 @@ class Room:
 class Lobby:
     def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True,
                  model=None, model_port=18933, personas=None, fast=False,
-                 chain_bridge=None, claim_ttl=900.0, tournament=False):
+                 chain_bridge=None, claim_ttl=900.0, tournament=False,
+                 table_ttl=1800.0):
         if claim_ttl is not None and (not isinstance(claim_ttl, (int, float)) or claim_ttl < 0):
             raise ValueError("claim_ttl must be a non-negative number of seconds (0 disables)")
+        if table_ttl is not None and (not isinstance(table_ttl, (int, float)) or table_ttl < 0):
+            raise ValueError("table_ttl must be a non-negative number of seconds (0 disables)")
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.seats = seats
@@ -482,6 +486,7 @@ class Lobby:
         self.personas = list(personas) if personas else None
         self.fast = fast
         self.claim_ttl = float(claim_ttl or 0)
+        self.table_ttl = float(table_ttl or 0)
         self.tournament = bool(tournament)
         self.bot_wallets = _load_bot_wallets()
         self.chain_bridge = chain_bridge
@@ -508,6 +513,36 @@ class Lobby:
         self.audit(table_id, "table-opened", seats=seats)
         return table_id
 
+    def prune_tables(self, now=None):
+        """Close stale tables so the directory does not fill with dead rooms.
+
+        A table goes when it is older than ``table_ttl``, has no claims, and
+        either finished or never dealt a hand. The newest table always stays,
+        so the room can never end up with no table at all.
+        """
+        if not self.table_ttl or not self.rooms:
+            return []
+        now = time.time() if now is None else now
+        newest = max(self.rooms)
+        closed = []
+        for table_id, room in list(self.rooms.items()):
+            if table_id == newest or room.claims:
+                continue
+            with room.session.lock:
+                quiet = room.session.done or not room.session.records
+            if not quiet or now - room.created_at <= self.table_ttl:
+                continue
+            self.rooms.pop(table_id, None)
+            try:
+                room.gateway.shutdown()
+            except Exception:
+                pass
+            for seat in list(room.procs):
+                room.kill_bot(seat)
+            self.audit(table_id, "table-closed", reason="stale")
+            closed.append(table_id)
+        return closed
+
     def audit(self, table_id, kind, **fields):
         entry = {"at": time.time(), "table": table_id, "kind": kind, **fields}
         self.audit_log.append(entry)
@@ -521,6 +556,7 @@ class Lobby:
             pass
 
     def summary(self):
+        self.prune_tables()
         return {"tables": [room.summary() for room in self.rooms.values()]}
 
 
@@ -817,6 +853,9 @@ def main():
     parser.add_argument("--claim-ttl", type=float, default=900.0,
                         help="seconds of claim inactivity before the seat is auto-released "
                              "(default 900 = 15 minutes; 0 disables)")
+    parser.add_argument("--table-ttl", type=float, default=1800.0,
+                        help="seconds before an unclaimed, finished or never-dealt table is "
+                             "closed (default 1800 = 30 minutes; 0 disables)")
     parser.add_argument("--tournament", action="store_true",
                         help="play on to a single survivor instead of ending the table "
                              "when the first stack hits zero")
@@ -845,7 +884,7 @@ def main():
                   seconds=args.seconds, bots=not args.no_bots, model=args.model,
                   model_port=args.model_port, personas=personas, fast=args.fast,
                   chain_bridge=chain_bridge, claim_ttl=args.claim_ttl,
-                  tournament=args.tournament)
+                  tournament=args.tournament, table_ttl=args.table_ttl)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))
