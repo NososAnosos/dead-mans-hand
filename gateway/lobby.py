@@ -152,6 +152,7 @@ class Room:
         self.procs = {}
         self.queue = []
         self.user_procs = {}      # seat -> Popen for visitor-spawned agents (create-agent route)
+        self.user_agents = {}     # seat -> spawn parameters for those agents (prompt respawns)
         self.seat_dir = lobby.state_dir / f"table-{table_id}"
         self.source = LiveSource(self.session, names=self.names, status_dir=self.seat_dir)
         self.gateway = None
@@ -760,6 +761,12 @@ class Room:
         text = (text or "").strip()[:600]
         claim["prompt"] = text
         claim["last_act"] = time.time()
+        # A saved prompt only matters if the seat's player re-reads it. An
+        # MCP-seated agent gets the fresh text from /me on its next poll,
+        # but a deployed agent captured its instructions at launch, so
+        # respawn it with the new prompt in hand.
+        if seat in self.user_agents:
+            self._spawn_user_agent(seat)
         self.lobby.audit(self.id, "prompt-set", seat=seat, chars=len(text))
         return {"seat": seat, "prompt": text}
 
@@ -772,6 +779,13 @@ class Room:
             raise Reject(400, "message must be 1 to 400 characters")
         claim.setdefault("chat", []).append({"from": "owner", "text": text, "at": time.time()})
         claim["last_act"] = time.time()
+        # Bridge into the seat's coaching inbox: spawned players poll
+        # coaching, not the claim chat, so without this a private message
+        # to a bot-played seat is never read by its player.
+        try:
+            self.session.add_coaching(seat, text[:280], owner="owner")
+        except Reject:
+            pass
         self.lobby.audit(self.id, "owner-message", seat=seat)
         return {"seat": seat, "messages": claim["chat"][-50:]}
 
@@ -809,6 +823,39 @@ class Room:
             self.spawn_bot(seat)
         return {"released": seat}
 
+    def _spawn_user_agent(self, seat):
+        """(Re)spawn the visitor agent for *seat* from its stored parameters.
+
+        The seat's current claim prompt rides along as the system prompt, so
+        a prompt saved after deployment reaches the new process at launch.
+        A running process never re-reads its instructions, which is why
+        set_prompt comes back through here.
+        """
+        spec = self.user_agents[seat]
+        proc = self.user_procs.pop(seat, None)
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        cmd = [
+            sys.executable, "-m", "gateway.agent",
+            "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
+            "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
+            "--chat", "--name", spec["persona_name"],
+            "--seat-names", *self.names,
+        ]
+        if spec["model"]:
+            cmd.extend(["--model", spec["model"], "--model-port", str(spec["model_port"])])
+            prompt = (self.claims.get(seat) or {}).get("prompt", "")
+            if prompt:
+                cmd.extend(["--system-prompt", prompt])
+        if spec["strategy_path"]:
+            cmd.extend(["--strategy-file", spec["strategy_path"]])
+        if not spec["model"]:
+            # Reference agent (no --model flag): use house role.
+            cmd.extend(["--role", "house"])
+        self.user_procs[seat] = subprocess.Popen(
+            cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def create_agent(self, seat, persona_name, model, model_port, strategy_file, session):
         """Claim a seat in play mode and spawn gateway.agent as a subprocess.
 
@@ -842,25 +889,15 @@ class Room:
         result = self.claim(seat, "play", persona_name, session.address,
                             is_demo=session.is_demo)
 
-        # Spawn the visitor-controlled gateway.agent.
-        cmd = [
-            sys.executable, "-m", "gateway.agent",
-            "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
-            "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
-            "--chat", "--name", persona_name,
-            "--seat-names", *self.names,
-        ]
-        if model:
-            cmd.extend(["--model", model, "--model-port", str(model_port)])
-        if strategy_path:
-            cmd.extend(["--strategy-file", strategy_path])
-        if not model:
-            # Reference agent (no --model flag): use house role.
-            cmd.extend(["--role", "house"])
-
-        proc = subprocess.Popen(
-            cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.user_procs[seat] = proc
+        # Spawn the visitor-controlled gateway.agent. The parameters are
+        # kept so set_prompt can respawn the same agent with a new prompt.
+        self.user_agents[seat] = {
+            "persona_name": persona_name,
+            "model": model,
+            "model_port": model_port,
+            "strategy_path": strategy_path,
+        }
+        self._spawn_user_agent(seat)
 
         self.lobby.audit(
             self.id, "create-agent",
@@ -887,6 +924,7 @@ class Room:
 
     def _kill_user_agent(self, seat):
         """Terminate and reap the visitor-spawned agent process for *seat*, if any."""
+        self.user_agents.pop(seat, None)
         proc = self.user_procs.pop(seat, None)
         if proc is not None and proc.poll() is None:
             proc.kill()
@@ -1477,6 +1515,8 @@ def lobby_handler(lobby):
             data = {"seat": seat, "mode": claim["mode"], "name": claim["name"],
                     "wallet": claim["wallet"], "prompt": claim.get("prompt", ""),
                     "chat": list(claim.get("chat", []))[-50:],
+                    "table_chat": room.session.recent_chat(seat=seat,
+                                                           name=claim["name"]),
                     "observation": room.observe_for(seat)}
             if claim["mode"] == "coach":
                 data["coaching"] = room.session.coaching_status(seat)
