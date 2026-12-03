@@ -106,8 +106,11 @@ JSON.
 - **Project name:** `deadmanshand`
 - **URL:** `https://deadmanshand.pages.dev/`
 - **Source:** `spectator/app/` (Vite build output) + `spectator/functions/`
-- **Deploy staged from:** `/tmp/dmh-pages-deploy` (copy of `spectator/app/` with
-  `spectator/functions/` copied in; functions dir must not live in Vite's outDir)
+- **Deploy staged from:** a fresh `mktemp -d` directory (copy of `spectator/app/`
+  with `spectator/functions/` copied in; functions dir must not live in Vite's
+  outDir). Never reuse one fixed staging path: two deploys running at once on
+  the same directory can ship a site with no `functions/`, and every proxied
+  path then returns the SPA's HTML instead of the lobby's JSON.
 
 ### Pages Functions
 
@@ -132,12 +135,18 @@ JSON.
 Spectator and lobby front end (Pages):
 
 ```sh
-rm -rf /tmp/dmh-pages-deploy
-mkdir -p /tmp/dmh-pages-deploy
-cp -r spectator/app/. /tmp/dmh-pages-deploy/
-cp -r spectator/functions /tmp/dmh-pages-deploy/
-cd /tmp/dmh-pages-deploy
+D=$(mktemp -d /tmp/dmh-pages-XXXXXX)
+cp -r spectator/app/. "$D/"
+cp -r spectator/functions "$D/functions"
+cd "$D"
 npx wrangler pages deploy . --project-name deadmanshand --commit-dirty=true
+```
+
+Afterwards, prove the Functions bundle shipped: `lobby.json` must answer JSON,
+not HTML.
+
+```sh
+curl -sS https://kbird.ai/dead-mans-hand/lobby.json | head -c 40
 ```
 
 Lobby service (VPS), from the repo root (git is not installed on the VPS, so the revision is written from the local checkout):
