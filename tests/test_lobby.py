@@ -492,3 +492,24 @@ def test_table_stops_when_only_one_player_is_left():
     session.sit_out(0)
     session._deal(list(session.table_stacks), 0)
     assert session.done is True
+
+
+def test_leaving_forfeits_the_stack():
+    """Walking away from a table costs the chips in front of you."""
+    session = Session(3, hands=5, seconds=100, tournament=True, wait_for_seats=True)
+    session.waiting.clear()
+    session.sit_out(1)
+    session._deal(list(session.table_stacks), 0)
+    assert session.table_stacks[1] == 0
+    assert 1 not in session._active_seats
+
+
+def test_mid_hand_departure_forfeits_at_the_next_deal():
+    session = Session(3, hands=5, seconds=100, tournament=True, wait_for_seats=True)
+    session.waiting.clear()
+    session._deal(list(session.table_stacks), 0)
+    chips = session.table_stacks[1]
+    session.sit_out(1)                       # hand in progress: stack still stands
+    assert session.table_stacks[1] == chips
+    session._deal(list(session.table_stacks), 0)
+    assert session.table_stacks[1] == 0

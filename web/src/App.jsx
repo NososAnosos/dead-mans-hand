@@ -179,6 +179,7 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [turnInfo, setTurnInfo] = useState(null);
+  const claimAt = useRef(0);
   const [trackIndex, setTrackIndex] = useState(0);
   const audioRef = useRef(null);
   const wantsMusic = useRef(false);
@@ -216,7 +217,18 @@ export default function App() {
     } catch (err) { /* private mode */ }
   }
 
-  function clearAuth() {
+  async function clearAuth() {
+    // Signing out gives the seat up: leaving it claimed would keep the table
+    // waiting for a player who is no longer here.
+    if (myClaim && myClaim.token) {
+      try {
+        await fetch(`tables/${tableId}/release?attest=18`, { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: myClaim.token }) });
+      } catch (err) { /* the idle sweep will free it regardless */ }
+      setMyClaim(null);
+      try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
+    }
     setAuthToken(null);
     setAuthAddress(null);
     setAuthDemo(false);
@@ -368,6 +380,19 @@ export default function App() {
     return () => { if (sourceRef.current) sourceRef.current.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passed, tableId, inLobby]);
+
+  // A claim the server no longer lists (cleared or expired) must not linger
+  // in the page, or the seat looks taken to this browser only.
+  useEffect(() => {
+    if (!myClaim || !currentTable) return;
+    // Give the directory poll a moment to catch up with a fresh claim.
+    if (Date.now() - claimAt.current < 8000) return;
+    const held = currentTable.claims && currentTable.claims[String(myClaim.seat)];
+    if (!held) {
+      setMyClaim(null);
+      try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
+    }
+  }, [currentTable, myClaim, tableId]);
 
   useEffect(() => {
     if (!passed || !inLobby) { setTurnInfo(null); return undefined; }
@@ -651,7 +676,7 @@ export default function App() {
                           <span className="locked" style={{ fontSize: "11px" }}>
                             {authAddress ? `${shortAddr(authAddress)} - ` : ""}{authDemo ? "Demo session" : "Wallet session"}
                           </span>
-                          <button type="button" className="secondary btn-compact" onClick={clearAuth}>Sign out</button>
+                          <button type="button" className="secondary btn-compact" onClick={() => { clearAuth(); }}>Sign out</button>
                         </section>
                       )}
                       <ClaimPanel tableId={tableId} seat={selected}
@@ -660,6 +685,7 @@ export default function App() {
                         sessionAddress={authAddress}
                         authToken={authToken}
                         onClaimed={(claim) => {
+                          claimAt.current = Date.now();
                           setMyClaim(claim);
                           try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
                         }}

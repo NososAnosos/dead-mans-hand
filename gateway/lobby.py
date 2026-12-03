@@ -256,6 +256,8 @@ class Room:
             raise Reject(400, "invalid seat")
         if seat in self.claims:
             raise Reject(409, "seat already claimed")
+        if self.session.done:
+            raise Reject(409, "this table is finished; open a new one")
         # Taking a seat is meant to be one click: a blank name gets a seat label
         # and the wallet is the signed-in session's address, never typed in.
         name = name.strip() if isinstance(name, str) else ""

@@ -82,6 +82,9 @@ class Session:
         self.hand_id += 1
         self.table_stacks = list(stacks)
         if self.tournament and hand is None:
+            # Seats whose player left forfeit their chips at the next deal.
+            for seat in self.sitting_out:
+                self.table_stacks[seat] = 0
             active = [i for i in range(self.total_seats)
                       if self.table_stacks[i] > 0 and i not in self.sitting_out]
             if len(active) < 2:
@@ -218,11 +221,20 @@ class Session:
             self._release(self.deadline)
 
     def sit_out(self, seat):
-        """Take a seat out of the next deal; the current hand plays on."""
+        """Take a seat out of the next deal; the current hand plays on.
+
+        A player who leaves forfeits the chips in front of them, the way
+        walking away from a live table does. The stack is cleared now when no
+        hand is running, and at the next deal otherwise (a hand in progress
+        owns its own copy of the stacks until it settles).
+        """
         with self.lock:
             if isinstance(seat, int) and 0 <= seat < self.total_seats:
                 self.sitting_out.add(seat)
                 self.waiting.discard(seat)
+                hand = getattr(self, "hand", None)
+                if hand is None or hand.is_complete:
+                    self.table_stacks[seat] = 0
 
     def sit_in(self, seat):
         """A returning player takes the seat back."""
