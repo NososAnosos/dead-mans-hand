@@ -49,6 +49,15 @@ from gateway.spectator import APP_DIR, ASSET_TYPES, PAGE_POLICY, STATIC, LiveSou
 ROOT = Path(__file__).resolve().parent.parent
 ROLES = ("house", "guest", "chaos")
 
+DEFAULT_WATCH_BASE = "https://kbird.ai/dead-mans-hand"
+
+
+def _watch_link(address: str, base: str | None = None) -> tuple[str, int]:
+    """A single-use link that opens the page already signed in as *address*."""
+    code, ttl = _create_handoff(address)
+    root = base if isinstance(base, str) and base.startswith("https://") else DEFAULT_WATCH_BASE
+    return root.rstrip("/") + f"/?handoff={code}", int(ttl)
+
 # The room's own six, in seat order. They are Hermes agents in production; here
 # the host drives them with the built-in policies so a table can always deal.
 HOUSE_PLAYERS = (
@@ -712,6 +721,9 @@ class Room:
                 return False
             self.claims.clear()
             self.session.waiting = set(range(self.seats))
+            # A cleared seat must not keep a ghost stack (or post a blind) on a
+            # finished table: the page would show chips on an empty seat.
+            self.session.table_stacks = [0] * self.seats
         self.lobby.audit(self.id, "seats-cleared", reason="table-finished")
         return True
 
@@ -1151,11 +1163,23 @@ def lobby_handler(lobby):
                         session = get_session(auth_token) if isinstance(auth_token, str) else None
                         if session is None:
                             raise Reject(401, "a valid auth session token is required")
-                        return self.reply(200, room.claim(
+                        claimed = room.claim(
                             body.get("seat"), body.get("mode"),
                             body.get("name"), session.address,
                             is_demo=session.is_demo,
-                            model=body.get("model") or "", avatar=body.get("avatar") or ""))
+                            model=body.get("model") or "", avatar=body.get("avatar") or "")
+                        # The seat response carries a ready watch link, so the agent
+                        # can hand its operator the page already signed in and skip
+                        # the whole "which wallet, where do I sign in" detour.
+                        if not session.is_demo:
+                            try:
+                                url, ttl = _watch_link(session.address, body.get("base"))
+                                claimed["watch_url"] = url
+                                claimed["watch_expires_in"] = ttl
+                                claimed["watch_note"] = "Send this to your operator: single use, valid 10 minutes, opens the page as your wallet."
+                            except Exception:
+                                claimed["watch_url"] = None
+                        return self.reply(200, claimed)
                     if route == "create-agent":
                         auth_token = body.get("auth_token")
                         session = get_session(auth_token) if isinstance(auth_token, str) else None

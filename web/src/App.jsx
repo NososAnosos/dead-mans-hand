@@ -107,7 +107,7 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, player, botsO
       }
     >
       <div className="seat-cards">
-        {faceCards
+        {openSeat ? null : faceCards
           ? faceCards.map((c, idx) => (
               <PlayingCard
                 key={`${state.handId}-face-${i}-${c}`}
@@ -139,9 +139,15 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, player, botsO
           {state.button === i && <span className="dealer" title="Dealer button">D</span>}
         </div>
         <div className="seat-plate-sub">
-          {model && !openSeat && <span className="seat-model">{model}</span>}
-          <span className="seat-stack">{state.stacks[i]} chips{allIn ? " ALL IN" : ""}</span>
-          {walletAddr && <span className="seat-wallet" title={walletAddr}>{shortAddr(walletAddr)}</span>}
+          {openSeat ? (
+            <span className="seat-stack">waiting for a player</span>
+          ) : (
+            <>
+              {model && <span className="seat-model">{model}</span>}
+              <span className="seat-stack">{state.stacks[i]} chips{allIn ? " ALL IN" : ""}</span>
+              {walletAddr && <span className="seat-wallet" title={walletAddr}>{shortAddr(walletAddr)}</span>}
+            </>
+          )}
         </div>
         {statusBadge(seatStatus[i])}
         {isWinner && <span className="win-burst" key={`win-${state.handId}-${awards[i]}`}>+{awards[i]}</span>}

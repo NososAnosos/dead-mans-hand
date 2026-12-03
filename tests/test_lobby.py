@@ -616,3 +616,21 @@ def test_a_house_seat_yields_to_a_waiting_wallet_at_the_hand_break(tmp_path):
             for seat in list(r.procs):
                 r.kill_bot(seat)
             r.gateway.shutdown()
+
+
+def test_a_claim_hands_the_agent_a_watch_link():
+    """The seat response can carry a single-use link that opens the agent's wallet."""
+    from gateway import auth_session
+    from gateway.lobby import _watch_link
+
+    auth_session._clear_all()
+    try:
+        url, ttl = _watch_link(WALLET, "https://kbird.ai/dead-mans-hand/")
+        assert url.startswith("https://kbird.ai/dead-mans-hand/?handoff=")
+        assert ttl == 600
+        code = url.split("handoff=")[1]
+        session = auth_session.redeem_handoff(code)
+        assert session is not None and session.address == WALLET and not session.is_demo
+        assert auth_session.redeem_handoff(code) is None      # single use
+    finally:
+        auth_session._clear_all()
