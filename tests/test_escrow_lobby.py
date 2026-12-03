@@ -399,16 +399,19 @@ def test_seating_one_house_player_puts_them_across_the_table(env, monkeypatch):
     assert seated[0]["seat"] == 1                      # opposite seat 0 at a three-handed table
 
 
-def test_a_table_can_be_resized_until_someone_sits_or_it_deals(env):
+def test_a_table_can_be_resized_until_it_deals_or_holds_someones_buy_in(env):
     lobby = env.lobby
     assert lobby.rooms[1].seats == 3
     out = lobby.resize_table(1, 5)
     assert out["seats"] == 5 and lobby.rooms[1].seats == 5
     room = lobby.rooms[1]
     wallet = env.wallet()
-    env.buy_in(wallet, 50, room=room)
+    env.buy_in(wallet, 50, room=room)                  # chips escrowed, seat never claimed
+    with pytest.raises(Reject) as err:
+        lobby.resize_table(1, 2)
+    assert err.value.status == 409 and "already escrowed chips" in str(err.value)
     room.claim(0, "play", "Ada", wallet)
-    with pytest.raises(Reject) as err:                 # a seated player pins the size
+    with pytest.raises(Reject) as err:                 # a seated player pins the size too
         lobby.resize_table(1, 2)
     assert err.value.status == 409 and "fixed now" in str(err.value)
     with pytest.raises(Reject) as err:                 # and so does a nonsense number

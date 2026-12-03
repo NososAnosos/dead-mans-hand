@@ -1292,6 +1292,12 @@ class Lobby:
         if seats == room.seats:
             return room.summary()
         old_bytes, escrow, bots = getattr(room, "table_bytes", None), room.escrow, bool(room.bots)
+        if escrow and old_bytes is not None and self.bank is not None:
+            # A wallet can buy in on-chain without ever claiming the seat. Closing
+            # the journal entry here would strand those chips at a dead table id.
+            if self.bank.pot_of(old_bytes) > 0:
+                raise Reject(409, "someone has already escrowed chips at this table, so its size "
+                                  "cannot change until they are paid out")
         try:
             room.gateway.shutdown()
         except Exception:
