@@ -307,13 +307,16 @@ def test_page_assets_are_served_with_gate_and_disclosures():
                    "faucet is free", "No payment"):
         assert phrase in APP_JSX, phrase
 
-    # Links: deployed contracts, the faucet / judge path and the agent API docs.
+    # Links: deployed contracts, the agent guide and the repo docs. The page is
+    # served from a subpath on kbird.ai, so the markdown files live on GitHub;
+    # agents.txt ships with the build and is served next to the page.
     deployment = json.loads((ROOT / "deployments" / "base-sepolia.json").read_text())
     for contract in deployment["contracts"].values():
         assert contract["url"] in APP_JSX
     assert "#writeContract" in APP_JSX
-    assert 'href="docs/SPECTATOR.md"' in APP_JSX
-    assert 'href="docs/AGENT-GATEWAY.md"' in APP_JSX
+    assert 'href="agents.txt"' in APP_JSX
+    assert "blob/main/docs/JUDGE-PATH.md" in APP_JSX
+    assert "blob/main/docs/AGENT-GATEWAY.md" in APP_JSX
 
 
 def test_page_is_dependency_free():

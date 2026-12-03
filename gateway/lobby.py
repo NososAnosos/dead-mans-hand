@@ -237,7 +237,12 @@ class Room:
             raise Reject(400, "invalid seat")
         if seat in self.claims:
             raise Reject(409, "seat already claimed")
-        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
+        # Taking a seat is meant to be one click: a blank name gets a seat label
+        # and the wallet is the signed-in session's address, never typed in.
+        name = name.strip() if isinstance(name, str) else ""
+        if not name:
+            name = f"Seat {seat + 1}"
+        if len(name) > 40:
             raise Reject(400, "name must be 1 to 40 characters")
         if (not isinstance(wallet, str) or len(wallet) != 42 or not wallet.startswith("0x")
                 or any(c not in "0123456789abcdefABCDEF" for c in wallet[2:])):

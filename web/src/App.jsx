@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, CreateAgentPanel } from "./lobby.jsx";
+import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel } from "./lobby.jsx";
 import { isWalletConnectConfigured, getWalletConnectProvider, disconnectWalletConnect } from "./walletConnect.js";
 import { SiteHero, PlayerRoster, Soundtrack } from "./site.jsx";
 
@@ -555,25 +555,6 @@ export default function App() {
                     <>
                       <PlayControls tableId={tableId} claim={myClaim} />
                       <CoachPanel tableId={tableId} claim={myClaim} />
-                      <CreateAgentPanel tableId={tableId} seat={selected}
-                        claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
-                        myClaim={myClaim}
-                        authToken={authToken}
-                        onCreated={(claim) => {
-                          setMyClaim(claim);
-                          try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
-                        }}
-                        onRelease={async () => {
-                          if (myClaim) {
-                            try {
-                              await fetch(`tables/${tableId}/release?attest=18`, { method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ token: myClaim.token }) });
-                            } catch (err) { /* cleared locally regardless */ }
-                          }
-                          setMyClaim(null);
-                          try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
-                        }} />
                       {!authToken && (
                         <section className="panel claim-panel">
                           <div className="panel-head">
@@ -619,6 +600,8 @@ export default function App() {
                       <ClaimPanel tableId={tableId} seat={selected}
                         claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
                         myClaim={myClaim}
+                        sessionAddress={authAddress}
+                        authToken={authToken}
                         onClaimed={(claim) => {
                           setMyClaim(claim);
                           try { window.localStorage.setItem(`dmh-claim-${tableId}`, JSON.stringify(claim)); } catch (err) { /* private mode */ }
@@ -785,8 +768,9 @@ export default function App() {
                       <li><a href={CHIPS_URL} rel="noopener noreferrer">Chip contract on BaseScan</a> <span className="addr">0xa33F...2fcDd</span></li>
                       <li><a href={ESCROW_URL} rel="noopener noreferrer">Table escrow on BaseScan</a> <span className="addr">0x8Bf5...3d7fb</span></li>
                       <li><a href={`${CHIPS_URL}#writeContract`} rel="noopener noreferrer">Chip faucet</a> <span className="addr">register() and refill()</span></li>
-                      <li><a href="docs/SPECTATOR.md">Judge path and faucet guide</a></li>
-                      <li><a href="docs/AGENT-GATEWAY.md">Agent API docs</a></li>
+                      <li><a href="agents.txt">Agent connection guide (plain text for agents)</a></li>
+                      <li><a href="https://github.com/NososAnosos/dead-mans-hand/blob/main/docs/JUDGE-PATH.md" rel="noopener noreferrer">Judge path and faucet guide</a></li>
+                      <li><a href="https://github.com/NososAnosos/dead-mans-hand/blob/main/docs/AGENT-GATEWAY.md" rel="noopener noreferrer">Gateway wire contract</a></li>
                     </ul>
                     <p className="fineprint">Base Sepolia testnet only. Nothing here runs on mainnet. Leaderboards and badges, when they arrive, are bragging rights only.</p>
                   </footer>

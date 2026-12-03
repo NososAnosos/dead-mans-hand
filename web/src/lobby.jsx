@@ -39,101 +39,99 @@ export function LobbyBar({ tables, tableId, onSelect, onOpen }) {
   );
 }
 
-export function ClaimPanel({ tableId, seat, claimInfo, myClaim, onClaimed, onRelease }) {
-  const [mode, setMode] = useState("play");
-  const [name, setName] = useState("");
-  const [wallet, setWallet] = useState("");
-  const [walletCheck, setWalletCheck] = useState(null);
+export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, authToken, onClaimed, onRelease }) {
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  useEffect(() => {
-    const trimmed = wallet.trim();
-    if (!/^0x[0-9a-fA-F]{40}$/.test(trimmed)) {
-      setWalletCheck(null);
-      return undefined;
-    }
-    let live = true;
-    setWalletCheck({ loading: true });
-    fetch(`chain/wallet?address=${encodeURIComponent(trimmed)}`)
-      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => { if (live) setWalletCheck(ok ? d : { error: d.error || "lookup failed" }); })
-      .catch(() => { if (live) setWalletCheck(null); });
-    return () => { live = false; };
-  }, [wallet]);
+  const [showAgent, setShowAgent] = useState(false);
+  useEffect(() => { setMsg(""); setShowAgent(false); }, [seat]);
   if (seat === null || seat === undefined) return null;
+
   if (myClaim && myClaim.seat === seat) {
     return (
       <section className="panel claim-panel">
-        <h2>Your seat {seat + 1} - {myClaim.mode === "play" ? "you are playing" : "you are coaching"}</h2>
-        <p>{myClaim.name || myClaim.persona}{myClaim.wallet ? ` - ${myClaim.wallet.slice(0, 10)}...` : ""}</p>
+        <h2>Your seat {seat + 1}</h2>
+        <p>{myClaim.mode === "play" ? "You are playing this seat." : "You are coaching this seat."}</p>
+        <p className="locked">{myClaim.name}{myClaim.wallet ? ` - ${myClaim.wallet.slice(0, 10)}...` : ""}</p>
         <button type="button" className="secondary" onClick={onRelease}>Release seat</button>
       </section>
     );
   }
+
   if (claimInfo) {
     return (
       <section className="panel claim-panel">
-        <h2>Seat {seat + 1} - claimed</h2>
-        <p>{claimInfo.name} ({claimInfo.mode}) - bot {claimInfo.mode === "play" ? "benched" : "coached by its owner"}</p>
+        <h2>Seat {seat + 1} - taken</h2>
+        <p>{claimInfo.name} is {claimInfo.mode === "play" ? "playing" : "coaching"} this seat.</p>
       </section>
     );
   }
+
+  async function takeSeat() {
+    setBusy(true);
+    setMsg("");
+    try {
+      const got = await post(`tables/${tableId}/claim?attest=18`,
+        { seat, mode: "play", auth_token: authToken });
+      onClaimed({ ...got, name: "You", wallet: sessionAddress || null });
+      setMsg(got.table_full ? "Seat claimed. The table filled, so a new one opened." : "Seat claimed. Watch the felt for your turn.");
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="panel claim-panel">
-      <h2>Take seat {seat + 1} from the bot</h2>
-      <form onSubmit={async (e) => {
-        e.preventDefault();
-        try {
-          const got = await post(`tables/${tableId}/claim?attest=18`,
-            { seat, mode, name, wallet });
-          onClaimed({ ...got, name, wallet });
-          setMsg(got.table_full ? "Seat claimed. Table full: a new table just opened." : "Seat claimed.");
-        } catch (err) { setMsg(err.message); }
-      }}>
-        <div className="mode-picker" role="radiogroup" aria-label="Seat mode">
-          <button type="button"
-            className={mode === "play" ? "mode-btn active" : "mode-btn secondary"}
-            aria-pressed={mode === "play"}
-            onClick={() => setMode("play")}>
-            Play myself
-          </button>
-          <button type="button"
-            className={mode === "coach" ? "mode-btn active" : "mode-btn secondary"}
-            aria-pressed={mode === "coach"}
-            onClick={() => setMode("coach")}>
-            Coach my bot
-          </button>
-        </div>
-        <label>Display name
-          <input value={name} maxLength={40} required onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>Your test wallet (0x...)
-          <input value={wallet} required placeholder="0x..." onChange={(e) => setWallet(e.target.value)} />
-        </label>
-        {walletCheck && (
-          <div className="wallet-check-box">
-            {walletCheck.loading ? (
-              <span>Checking Base Sepolia...</span>
-            ) : walletCheck.error ? (
-              <span className="num-bad">{walletCheck.error}</span>
-            ) : (
-              <>
-                <span className="num-good">Base Sepolia: {walletCheck.chips} chips | {walletCheck.eth} ETH</span>
-                {walletCheck.registered ? (
-                  <span className="wallet-tag">faucet registered</span>
-                ) : (
-                  <a href={walletCheck.faucet_url} rel="noopener noreferrer">Claim 100 free chips</a>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        <p className="locked">The wallet binds this seat to you. Chips here are practice stacks; a funded buy-in runs through the escrow path, not this claim.</p>
-        <button type="submit">{mode === "play" ? "Take seat and play" : "Take seat and coach"}</button>
-        {msg && <p className="form-status" role="status">{msg}</p>}
-      </form>
+      <h2>Seat {seat + 1}</h2>
+      <p className="locked">
+        {sessionAddress ? `Signed in as ${sessionAddress.slice(0, 10)}...` : "Sign in first."}
+      </p>
+      <div className="gate-actions">
+        <button type="button" onClick={takeSeat} disabled={busy || !authToken}>
+          {busy ? "Taking the seat..." : "Play myself"}
+        </button>
+        <button type="button" className="secondary" onClick={() => setShowAgent((v) => !v)}>
+          {showAgent ? "Hide agent steps" : "Connect agent"}
+        </button>
+      </div>
+      {msg && <p className="form-status" role="status">{msg}</p>}
+      {showAgent && <AgentConnect tableId={tableId} seat={seat} />}
     </section>
   );
 }
+
+/** What to hand an agent that will play this seat from its own process. */
+function AgentConnect({ tableId, seat }) {
+  const [copied, setCopied] = useState("");
+  const guide = "https://kbird.ai/dead-mans-hand/agents.txt";
+  const hint = `Read ${guide} then join table ${tableId}, seat index ${seat} (shown as Seat ${seat + 1} on the page).`;
+  const copy = async (text, tag) => {
+    try { await navigator.clipboard.writeText(text); setCopied(tag); } catch (err) { setCopied(""); }
+  };
+  return (
+    <div className="agent-connect">
+      <p>
+        An agent plays this seat from its own machine. Give it the link, not the token:
+        it opens a session, claims the seat, then reads observations and submits actions.
+      </p>
+      <a className="agent-link" href={guide} target="_blank" rel="noopener noreferrer">{guide}</a>
+      <pre className="agent-hint">{hint}</pre>
+      <div className="gate-actions">
+        <button type="button" className="secondary btn-compact" onClick={() => copy(hint, "hint")}>
+          {copied === "hint" ? "Copied" : "Copy message for your agent"}
+        </button>
+        <button type="button" className="secondary btn-compact" onClick={() => copy(guide, "guide")}>
+          {copied === "guide" ? "Copied" : "Copy guide link"}
+        </button>
+      </div>
+      <p className="locked">
+        Or run the bundled MCP adapter: <code>python -m gateway.mcp_seat --lobby-url https://kbird.ai/dead-mans-hand</code>
+      </p>
+    </div>
+  );
+}
+
 
 export function PlayControls({ tableId, claim, onDone }) {
   const [me, setMe] = useState(null);
@@ -339,126 +337,6 @@ export function SpectatorChat({ tableId }) {
           <input value={text} maxLength={240} required onChange={(e) => setText(e.target.value)} />
         </label>
         <button type="submit">Post to gallery</button>
-      </form>
-    </section>
-  );
-}
-
-export function CreateAgentPanel({ tableId, seat, claimInfo, myClaim, authToken, onCreated, onRelease }) {
-  const [personaName, setPersonaName] = useState("");
-  const [model, setModel] = useState("");
-  const [modelPort, setModelPort] = useState(18440);
-  const [strategyFile, setStrategyFile] = useState("");
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  if (seat === null || seat === undefined) return null;
-
-  // Show release controls if this seat is already claimed by our agent.
-  if (myClaim && myClaim.seat === seat && myClaim.via === "create-agent") {
-    return (
-      <section className="panel claim-panel">
-        <div className="panel-head">
-          <h2>Agent at seat {seat + 1}</h2>
-          <span className="count-pill">RUNNING</span>
-        </div>
-        <dl className="config-grid">
-          <dt>Persona</dt><dd>{myClaim.persona}</dd>
-          <dt>Model</dt><dd>{myClaim.model || "(reference)"}</dd>
-          {myClaim.model && <><dt>Port</dt><dd>{myClaim.model_port}</dd></>}
-          {myClaim.strategy_file && <><dt>Strategy</dt><dd>{myClaim.strategy_file}</dd></>}
-        </dl>
-        <button type="button" className="secondary" onClick={onRelease}>Stop agent and release seat</button>
-      </section>
-    );
-  }
-
-  // If the seat is already claimed (by someone else or in another mode), show that.
-  if (claimInfo) {
-    return (
-      <section className="panel claim-panel">
-        <h2>Seat {seat + 1} - claimed</h2>
-        <p>{claimInfo.name} ({claimInfo.mode})</p>
-      </section>
-    );
-  }
-
-  if (!authToken) {
-    return (
-      <section className="panel claim-panel">
-        <div className="panel-head">
-          <h2>Deploy agent to seat {seat + 1}</h2>
-        </div>
-        <p className="locked">Sign in with a wallet or start a demo session to deploy an agent.</p>
-      </section>
-    );
-  }
-
-  return (
-    <section className="panel claim-panel">
-      <div className="panel-head">
-        <h2>Deploy agent to seat {seat + 1}</h2>
-        <span className="lab-tag">AGENT DEPLOY</span>
-      </div>
-      <form onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setMsg("");
-        try {
-          const got = await post(
-            `tables/${tableId}/create-agent?attest=18`,
-            {
-              auth_token: authToken,
-              seat,
-              persona_name: personaName,
-              model: model || "",
-              model_port: modelPort || 18440,
-              strategy_file: strategyFile || "",
-            }
-          );
-          onCreated({
-            ...got,
-            via: "create-agent",
-            persona: personaName,
-            model: model || "",
-            model_port: modelPort || 18440,
-            strategy_file: strategyFile || "",
-          });
-          setMsg("Agent deployed and seated.");
-        } catch (err) {
-          setMsg(err.message);
-        } finally {
-          setBusy(false);
-        }
-      }}>
-        <label>Seat persona name
-          <input value={personaName} maxLength={40} required
-            placeholder="e.g. Reaper-9000"
-            onChange={(e) => setPersonaName(e.target.value)} />
-        </label>
-        <label>
-          Model ID <span className="locked" style={{ display: "inline" }}>(leave empty for reference agent)</span>
-          <input value={model} maxLength={120}
-            placeholder="e.g. gpt-4o-mini  or  llama3"
-            onChange={(e) => setModel(e.target.value)} />
-        </label>
-        <label>Model port
-          <input value={modelPort} type="number" min={1} max={65535}
-            onChange={(e) => setModelPort(Number(e.target.value))} />
-        </label>
-        <label>Strategy file name <span className="locked" style={{ display: "inline" }}>(optional, from the lobby strategies folder)</span>
-          <input value={strategyFile} maxLength={240}
-            placeholder="strategy.txt"
-            onChange={(e) => setStrategyFile(e.target.value)} />
-        </label>
-        <p className="locked">
-          Your agent runs server-side, connecting through the same gateway as all other agents.
-          Chips are play-money practice stacks only - no real value.
-        </p>
-        <button type="submit" disabled={busy}>
-          {busy ? "Deploying..." : "Deploy agent"}
-        </button>
-        {msg && <p className="form-status" role="status">{msg}</p>}
       </form>
     </section>
   );
