@@ -188,3 +188,22 @@ To stop burning the quota: every poll in the app now returns early while
 `document.hidden`, so a tab left open in the background costs nothing. The
 remaining burn is a visible tab (about one request a second) and any recording
 session pointed at the public host — record against a local lobby instead.
+
+## The front door
+
+`https://kbird.ai/dead-mans-hand/` is served by a Worker, not by the kbird site
+build: the landing page was written for the submission and lives in
+`frontdoor/landing.html`, so routing it is a smaller change than redeploying the
+whole site to carry one file. `frontdoor/wrangler.toml` binds the route
+`kbird.ai/dead-mans-hand*` with a text-module import of the page.
+
+```sh
+cd frontdoor && npx wrangler pages deploy   # no: this is a Worker, not Pages
+cd frontdoor && npx wrangler deploy         # binds the routes and uploads the page
+```
+
+Refresh path: edit `frontdoor/landing.html`, `npx wrangler deploy`, then
+`curl -s https://kbird.ai/dead-mans-hand/ | grep -o "Take a seat"`. The page
+fetches its css, covers and tracks from the kbird root (`/dmh.css`,
+`/dmh-track-*.opus`), which the site build already publishes, and it embeds the
+live table from `https://deadmanshand.pages.dev/`.

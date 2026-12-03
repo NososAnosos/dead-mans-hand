@@ -22,7 +22,7 @@ CREAM = (239, 230, 212)
 GOLD = (199, 155, 74)
 INK = (12, 11, 9)
 DIM = (150, 158, 152)
-URL = "https://deadmanshand.pages.dev/"
+URL = "https://kbird.ai/dead-mans-hand/"
 
 SERIF = "/usr/share/fonts/liberation/LiberationSerif-Bold.ttf"
 SERIF_IT = "/usr/share/fonts/liberation/LiberationSerif-BoldItalic.ttf"

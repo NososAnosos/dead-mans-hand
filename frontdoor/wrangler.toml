@@ -1,0 +1,13 @@
+name = "dmh-frontdoor"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+routes = [
+  { pattern = "kbird.ai/dead-mans-hand", zone_name = "kbird.ai" },
+  { pattern = "kbird.ai/dead-mans-hand/*", zone_name = "kbird.ai" },
+]
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
