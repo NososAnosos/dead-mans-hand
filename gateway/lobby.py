@@ -249,7 +249,7 @@ class Room:
 
     # -- claims ----------------------------------------------------------
 
-    def claim(self, seat, mode, name, wallet, *, is_demo=False):
+    def claim(self, seat, mode, name, wallet, *, is_demo=False, model="", avatar=""):
         if mode not in ("play", "coach"):
             raise Reject(400, "mode must be play or coach")
         if type(seat) is not int or not 0 <= seat < self.seats:
@@ -265,6 +265,17 @@ class Room:
             name = f"Seat {seat + 1}"
         if len(name) > 40:
             raise Reject(400, "name must be 1 to 40 characters")
+        # Anything the agent is willing to disclose about itself rides along so
+        # the table can introduce it: the model it runs on and an optional
+        # picture it brought (a URL or a small data URI).
+        model = (model or "").strip() if isinstance(model, str) else ""
+        avatar = (avatar or "").strip() if isinstance(avatar, str) else ""
+        if len(model) > 40:
+            raise Reject(400, "model must be 40 characters or fewer")
+        if avatar and not (avatar.startswith("https://") or avatar.startswith("data:image/")):
+            raise Reject(400, "avatar must be an https URL or a data:image URI")
+        if len(avatar) > 60000:
+            raise Reject(400, "avatar is too large; keep it under 60 kB")
         if (not isinstance(wallet, str) or len(wallet) != 42 or not wallet.startswith("0x")
                 or any(c not in "0123456789abcdefABCDEF" for c in wallet[2:])):
             raise Reject(400, "wallet must be a 0x test-wallet address")
@@ -272,7 +283,7 @@ class Room:
         now = time.time()
         self.claims[seat] = {"mode": mode, "name": name.strip(), "wallet": wallet,
                              "token_hash": _hash(token), "at": now, "last_act": now,
-                             "is_demo": bool(is_demo)}
+                             "is_demo": bool(is_demo), "model": model, "avatar": avatar}
         if mode == "play":
             self.kill_bot(seat)
         # A claim is the agent taking the seat: count it as connected so the
@@ -592,8 +603,14 @@ class Room:
                 "waiting": self.seats - connected, "connected": connected,
                 "roles": self.roles,
                 "names": self.names,
+                "bots": bool(self.bots),
+                "players": [{"seat": s, "name": c["name"], "mode": c["mode"],
+                             "wallet": c["wallet"], "model": c.get("model", ""),
+                             "avatar": c.get("avatar", ""), "is_demo": c.get("is_demo", False)}
+                            for s, c in sorted(self.claims.items())],
                 "bot_wallets": self.bot_wallets,
-                "claims": {str(s): {"mode": c["mode"], "name": c["name"], "wallet": c["wallet"]}
+                "claims": {str(s): {"mode": c["mode"], "name": c["name"], "wallet": c["wallet"],
+                                     "model": c.get("model", ""), "avatar": c.get("avatar", "")}
                            for s, c in self.claims.items()},
                 "full": len(self.claims) == self.seats}
 
@@ -952,7 +969,8 @@ def lobby_handler(lobby):
                         return self.reply(200, room.claim(
                             body.get("seat"), body.get("mode"),
                             body.get("name"), session.address,
-                            is_demo=session.is_demo))
+                            is_demo=session.is_demo,
+                            model=body.get("model") or "", avatar=body.get("avatar") or ""))
                     if route == "create-agent":
                         auth_token = body.get("auth_token")
                         session = get_session(auth_token) if isinstance(auth_token, str) else None

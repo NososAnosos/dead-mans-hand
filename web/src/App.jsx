@@ -71,14 +71,21 @@ function Gate({ onPass }) {
   );
 }
 
-function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, myHoleCards }) {
+function SeatTray({ i, feed, selected, onSelect, names, claimInfo, player, botsOn, botWallet, myHoleCards }) {
   const { state, seatStatus, seatModels, quips } = feed;
   const settled = state.settled;
   const revealed = settled ? settled.hole_cards || {} : {};
   const awards = settled ? settled.awards || {} : {};
+  // An unclaimed seat holds nobody: do not show a stale role label there.
+  const openSeat = !claimInfo && !botsOn;
   const label = claimInfo
     ? `${claimInfo.name} (${claimInfo.mode})`
-    : (names && names[i]) || seatModels[i] || `Seat ${i + 1}`;
+    : openSeat
+      ? "Open seat"
+      : (names && names[i]) || seatModels[i] || `Seat ${i + 1}`;
+  const model = (player && player.model) || (claimInfo && claimInfo.model) || "";
+  const avatar = (player && player.avatar) || (claimInfo && claimInfo.avatar) || "";
+  const initials = (label || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
   const walletAddr = claimInfo ? claimInfo.wallet : (botWallet && botWallet.address);
   const allIn = !settled && !state.folded[i] && state.stacks[i] === 0;
   const isWinner = awards[i] !== undefined;
@@ -95,6 +102,7 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, my
         `${state.folded[i] || state.eliminated[i] ? " folded" : ""}` +
         `${state.actor === i || isThinking ? " acting" : ""}` +
         `${isWinner ? " takes-pot" : ""}` +
+        `${openSeat ? " open-seat" : ""}` +
         `${selected ? " selected" : ""}`
       }
     >
@@ -120,12 +128,18 @@ function SeatTray({ i, feed, selected, onSelect, names, claimInfo, botWallet, my
             : null}
       </div>
       <button type="button" className="seat-plate" data-seat={i} onClick={() => onSelect(i)} aria-label={`Inspect or claim seat ${i + 1}`}>
+        {!openSeat && (
+          <span className={`seat-avatar${avatar ? " has-image" : ""}`} aria-hidden="true">
+            {avatar ? <img src={avatar} alt="" loading="lazy" /> : initials}
+          </span>
+        )}
         <div className="seat-plate-top">
           <span className="seat-name">S{i + 1} · {label}</span>
           {claimInfo && <span className="seat-owner-tag">{claimInfo.mode === "play" ? "YOU" : "COACH"}</span>}
           {state.button === i && <span className="dealer" title="Dealer button">D</span>}
         </div>
         <div className="seat-plate-sub">
+          {model && !openSeat && <span className="seat-model">{model}</span>}
           <span className="seat-stack">{state.stacks[i]} chips{allIn ? " ALL IN" : ""}</span>
           {walletAddr && <span className="seat-wallet" title={walletAddr}>{shortAddr(walletAddr)}</span>}
         </div>
@@ -434,9 +448,32 @@ export default function App() {
     ? currentTable.waiting : null;
   // A claimed seat is known by its player's name; unclaimed ones fall back to
   // the role label the feed carries.
+  const [houseProfiles, setHouseProfiles] = useState([]);
+  useEffect(() => {
+    let live = true;
+    fetch("profiles.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (live && data && Array.isArray(data.profiles)) setHouseProfiles(data.profiles); })
+      .catch(() => { /* the roster is decoration; the table still works */ });
+    return () => { live = false; };
+  }, []);
+
+  const botsOn = Boolean(currentTable && currentTable.bots);
+  const playersBySeat = {};
+  ((currentTable && currentTable.players) || []).forEach((p) => { playersBySeat[p.seat] = p; });
+  // House seats carry their own profiles (picture, style, tagline).
+  if (botsOn && names) {
+    names.forEach((n, i) => {
+      if (playersBySeat[i]) return;
+      const house = houseProfiles.find((prof) => prof.table_name === n || prof.name === n);
+      if (house) playersBySeat[i] = { seat: i, name: house.name, model: house.model, avatar: house.avatar };
+    });
+  }
   const seatLabel = (i) => {
-    const claimed = currentTable && currentTable.claims && currentTable.claims[String(i)];
-    return (claimed && claimed.name) || (names && names[i]) || `Seat ${i + 1}`;
+    const claimed = playersBySeat[i] || (currentTable && currentTable.claims && currentTable.claims[String(i)]);
+    if (claimed && claimed.name) return claimed.name;
+    if (botsOn) return (names && names[i]) || `Seat ${i + 1}`;
+    return "Open seat";
   };
   const turnSeat = turnInfo && turnInfo.acting_seat !== null && turnInfo.acting_seat !== undefined
     ? turnInfo.acting_seat : null;
@@ -458,6 +495,25 @@ export default function App() {
   const thinkingSeat = Object.keys(feed.seatStatus).find(
     (k) => feed.seatStatus[k] && feed.seatStatus[k].state === "thinking"
   );
+
+  // A seat that appears while you are watching gets an introduction: who it
+  // is, what it runs on, and any picture it brought.
+  const [joinPopup, setJoinPopup] = useState(null);
+  const seenPlayers = useRef(null);
+  useEffect(() => {
+    const list = (currentTable && currentTable.players) || [];
+    const keys = new Set(list.map((p) => `${p.seat}:${p.wallet}`));
+    if (seenPlayers.current) {
+      const fresh = list.filter((p) => !seenPlayers.current.has(`${p.seat}:${p.wallet}`));
+      if (fresh.length) setJoinPopup({ player: fresh[fresh.length - 1], at: Date.now() });
+    }
+    seenPlayers.current = keys;
+  }, [currentTable && currentTable.players]);
+  useEffect(() => {
+    if (!joinPopup) return undefined;
+    const timer = setTimeout(() => setJoinPopup(null), 8000);
+    return () => clearTimeout(timer);
+  }, [joinPopup]);
   const isSettled = Boolean(state && state.settled);
   const isTableDone = Boolean(currentTable && currentTable.done) || feed.status === "Complete";
 
@@ -468,6 +524,26 @@ export default function App() {
 
   return (
     <div className="app-shell">
+    {joinPopup && (
+      <div className="join-popup" key={`${joinPopup.player.wallet}-${joinPopup.at}`} role="status" aria-live="polite">
+        <span className="join-avatar" aria-hidden="true">
+          {joinPopup.player.avatar
+            ? <img src={joinPopup.player.avatar} alt="" />
+            : (joinPopup.player.name || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
+        </span>
+        <span className="join-body">
+          <span className="join-kicker">Player joined · seat {joinPopup.player.seat + 1}</span>
+          <span className="join-name">{joinPopup.player.name}</span>
+          {joinPopup.player.model && <span className="join-model">{joinPopup.player.model}</span>}
+          {joinPopup.player.avatar ? null : (
+            <span className="join-model">no picture declared</span>
+          )}
+        </span>
+        <span className="join-sweep" aria-hidden="true" />
+        <button type="button" className="join-close" onClick={() => setJoinPopup(null)} aria-label="Dismiss">×</button>
+      </div>
+    )}
+
       <SiteHero onPlay={scrollToTable} />
       <header className="app-bar">
         <div className="app-brand">
@@ -548,7 +624,7 @@ export default function App() {
               </div>
             )}
 
-            <div id="felt" className={`tray${isSettled ? " tray-settling" : ""}`} data-seats={state ? state.seats : 2}>
+            <div id="felt" className={`tray${isSettled ? " tray-settling" : ""}${seatsOpen ? " tray-waiting" : ""}`} data-seats={state ? state.seats : 2}>
               <div className="tray-rail" aria-hidden="true" />
               <div className="tray-center">
                 <div className="pot" id="pot-box" key={`pot-${pot}`}>
@@ -572,8 +648,11 @@ export default function App() {
 
                 {seatsOpen ? (
                   <div className="waiting-tag" role="status">
+                    <span className="waiting-orbit" aria-hidden="true"><i /><i /><i /></span>
                     <strong>{seatsOpen.seats - seatsOpen.waiting} of {seatsOpen.seats} seats connected</strong>
-                    <span>The deal starts when the last seat sits down.</span>
+                    <span>{seatsOpen.seats - seatsOpen.waiting < 2
+                      ? "One more player and this table can start."
+                      : "The deal starts when the last seat sits down."}</span>
                   </div>
                 ) : isSettled && !isTableDone ? (
                   <div className="deal-transition" role="status">
@@ -588,7 +667,7 @@ export default function App() {
                   <div className="thinking-banner" role="status">
                     <span className="pulse-dot" aria-hidden="true" />
                     <span>
-                      {(names && names[Number(thinkingSeat)]) || `Seat ${Number(thinkingSeat) + 1}`} is deciding...
+                      {seatLabel(Number(thinkingSeat))} is deciding...
                     </span>
                   </div>
                 ) : (
@@ -612,7 +691,8 @@ export default function App() {
               <div id="seats">
                 {state && Array.from({ length: state.seats }, (_, i) => (
                   <SeatTray key={i} i={i} feed={feed} selected={selected === i}
-                    onSelect={handleSelectSeat} names={names}
+                    onSelect={handleSelectSeat} names={names} botsOn={botsOn}
+                    player={playersBySeat[i]}
                     claimInfo={currentTable && currentTable.claims ? currentTable.claims[String(i)] : undefined}
                     botWallet={currentTable && currentTable.bot_wallets ? currentTable.bot_wallets[String(i)] : undefined}
                     myHoleCards={myClaim && myClaim.seat === i && myMe && myMe.observation ? myMe.observation.hole_cards : null} />
@@ -895,7 +975,7 @@ export default function App() {
           </aside>
         </main>
       )}
-      <PlayerRoster />
+      <PlayerRoster profiles={houseProfiles} />
       <Soundtrack selected={trackIndex} onSelect={playTrack} audioRef={audioRef} />
     </div>
   );

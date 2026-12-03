@@ -332,8 +332,12 @@ def test_page_is_dependency_free():
     style_href = re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html)[0]
     for asset in (script_src, style_href):
         assert asset.startswith(("/assets/", "./assets/")), asset
-    assert "<img" not in jsx and "<iframe" not in jsx
-    assert "<img" not in cards_jsx and "<iframe" not in cards_jsx
+    # Player pictures are local files (web/public/avatars) served same-origin;
+    # what stays banned is a remote image or frame sneaking into the page.
+    assert not re.search(r'<img[^>]+src="https?://', jsx), "remote image in the page"
+    assert "<iframe" not in jsx
+    assert not re.search(r'<img[^>]+src="https?://', cards_jsx)
+    assert "<iframe" not in cards_jsx
     assert "url(" not in css and "@import" not in css and "@font-face" not in css
     for target in re.findall(r'fetch\("([^"]+)"', jsx):
         assert not target.startswith(("http", "//")), target  # same-origin only

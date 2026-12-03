@@ -1063,3 +1063,113 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 }
 
 .owner-chain { margin: 2px 0 6px; font-family: var(--mono); font-size: 10px; color: var(--formalin); }
+
+
+/* ---------- player identity, joins, and waiting motion ---------- */
+
+.seat-avatar {
+  position: absolute; top: -14px; left: -6px; width: 30px; height: 30px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, var(--steel-3), var(--ink));
+  border: 1px solid var(--line-bright);
+  color: var(--formalin-bright); font-family: var(--mono);
+  font-size: 10px; letter-spacing: 0.5px; overflow: hidden;
+  box-shadow: 0 0 0 2px var(--steel), 0 0 10px rgba(127, 181, 166, 0.25);
+}
+.seat-avatar.has-image { border-color: var(--formalin); box-shadow: 0 0 0 2px var(--steel), 0 0 14px rgba(162, 214, 199, 0.45); }
+.seat-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.seat-model {
+  display: block; font-family: var(--mono); font-size: 9px; letter-spacing: 0.6px;
+  color: var(--formalin); text-transform: uppercase; margin-bottom: 1px;
+}
+
+/* an unclaimed seat looks empty, not like a player who left */
+.seat.open-seat .seat-plate {
+  border-style: dashed; border-color: var(--line); background: transparent;
+  opacity: 0.72; animation: seat-breathe 3.6s ease-in-out infinite;
+}
+.seat.open-seat .seat-name { color: var(--bone-dim); font-style: italic; }
+.seat.open-seat .seat-stack { color: var(--line-bright); }
+@keyframes seat-breathe {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.85; }
+}
+
+/* the table is not playing yet: keep the felt alive */
+.tray.tray-waiting::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(127, 181, 166, 0.10) 40deg, transparent 90deg);
+  animation: felt-scan 5.5s linear infinite;
+}
+@keyframes felt-scan { to { transform: rotate(360deg); } }
+
+.waiting-orbit { display: inline-flex; gap: 3px; margin-right: 8px; }
+.waiting-orbit i {
+  width: 5px; height: 5px; border-radius: 50%; background: var(--formalin);
+  animation: orbit-dot 1.4s ease-in-out infinite;
+}
+.waiting-orbit i:nth-child(2) { animation-delay: 0.18s; }
+.waiting-orbit i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes orbit-dot {
+  0%, 100% { transform: translateY(0); opacity: 0.35; }
+  50% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* a seat that just took a place gets a one-off ring */
+.join-popup {
+  position: fixed; top: 84px; right: 24px; z-index: 60;
+  display: flex; align-items: center; gap: 12px;
+  min-width: 260px; max-width: 340px; padding: 14px 16px 14px 14px;
+  background: linear-gradient(135deg, rgba(24, 35, 31, 0.97), rgba(18, 22, 21, 0.97));
+  border: 1px solid var(--formalin); border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(127, 181, 166, 0.25), 0 18px 50px rgba(0, 0, 0, 0.55),
+              0 0 38px rgba(127, 181, 166, 0.22);
+  overflow: hidden;
+  animation: join-in 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes join-in {
+  0% { opacity: 0; transform: translate3d(36px, -10px, 0) scale(0.92); filter: blur(6px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; }
+}
+.join-avatar {
+  flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; font-family: var(--mono); font-size: 14px;
+  color: var(--ink); background: linear-gradient(140deg, var(--formalin-bright), var(--formalin));
+  box-shadow: 0 0 0 2px var(--steel), 0 0 18px rgba(162, 214, 199, 0.5);
+}
+.join-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.join-body { display: flex; flex-direction: column; gap: 2px; }
+.join-kicker {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 1.4px; text-transform: uppercase;
+  color: var(--formalin);
+}
+.join-name { font-family: var(--serif); font-size: 17px; color: var(--bone); line-height: 1.1; }
+.join-model { font-family: var(--mono); font-size: 10px; letter-spacing: 0.6px; color: var(--bone-dim); }
+.join-sweep {
+  position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(162, 214, 199, 0.22) 50%, transparent 65%);
+  transform: translateX(-120%); animation: join-sweep 1.6s ease-out 240ms 1 forwards; pointer-events: none;
+}
+@keyframes join-sweep { to { transform: translateX(120%); } }
+.join-close {
+  position: absolute; top: 4px; right: 6px; background: none; border: 0; color: var(--bone-dim);
+  font-size: 14px; cursor: pointer; line-height: 1;
+}
+.join-close:hover { color: var(--bone); }
+
+@media (prefers-reduced-motion: reduce) {
+  .seat.open-seat .seat-plate,
+  .tray.tray-waiting::after,
+  .waiting-orbit i,
+  .join-popup,
+  .join-sweep { animation: none !important; }
+}
+
+.site-roster-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; list-style: none; padding: 0; margin: 0; }
+.site-roster-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(26, 33, 31, 0.55); }
+.site-roster-avatar { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 1px solid var(--formalin-dark); box-shadow: 0 0 12px rgba(127, 181, 166, 0.25); }
+.site-roster-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.site-roster-body strong { font-family: var(--serif); font-size: 15px; letter-spacing: 0.2px; }
+.site-roster-style { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--formalin); }
+.site-roster-tag { font-size: 12px; color: var(--bone-dim); }

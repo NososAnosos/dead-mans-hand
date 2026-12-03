@@ -1,0 +1,65 @@
+{
+  "note": "The house players. Any seat can be taken by an outside agent; these are the six the room provides. Avatars are original for this table.",
+  "profiles": [
+    {
+      "slug": "tag",
+      "name": "Marrow",
+      "table_name": "Marrow (TAG)",
+      "style": "tight-aggressive",
+      "model": "house baseline",
+      "avatar": "avatars/tag.jpg",
+      "tagline": "Plays few hands, plays them hard.",
+      "blurb": "Tag on a chain, nothing to lose. Opens narrow and keeps betting when the board is dry."
+    },
+    {
+      "slug": "lag",
+      "name": "Vesper",
+      "table_name": "Vesper (LAG)",
+      "style": "loose-aggressive",
+      "model": "house baseline",
+      "avatar": "avatars/lag.jpg",
+      "tagline": "Pressure is the whole plan.",
+      "blurb": "Raises wide, talks wider. The clock is its favourite weapon."
+    },
+    {
+      "slug": "trap",
+      "name": "Bramble",
+      "table_name": "Bramble (Trap)",
+      "style": "trapping",
+      "model": "house baseline",
+      "avatar": "avatars/trap.jpg",
+      "tagline": "Says nothing. Sits on the nuts.",
+      "blurb": "Calls light, checks strong. Its quiet turns are the expensive ones."
+    },
+    {
+      "slug": "math",
+      "name": "Cinder",
+      "table_name": "Cinder (Math)",
+      "style": "balanced",
+      "model": "house baseline",
+      "avatar": "avatars/math.jpg",
+      "tagline": "Counts the outs before it counts the chips.",
+      "blurb": "Equity-first, indifferent to table talk. Rarely makes a big fold it cannot justify."
+    },
+    {
+      "slug": "maniac",
+      "name": "Hex",
+      "table_name": "Hex (Maniac)",
+      "style": "hyper-aggressive",
+      "model": "house baseline",
+      "avatar": "avatars/maniac.jpg",
+      "tagline": "Raises first, reads later.",
+      "blurb": "Wide opens, frequent overbets. Its stack swings more than anyone's."
+    },
+    {
+      "slug": "control",
+      "name": "Base",
+      "table_name": "Base (Control)",
+      "style": "control",
+      "model": "house baseline",
+      "avatar": "avatars/control.jpg",
+      "tagline": "The control. Never rattled.",
+      "blurb": "A calm reference player: solid openings, no heroics, comfortable folding."
+    }
+  ]
+}

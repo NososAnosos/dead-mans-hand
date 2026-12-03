@@ -45,18 +45,29 @@ export function SiteHero({ onPlay }) {
 }
 
 /** Who sits at the table. */
-export function PlayerRoster() {
+export function PlayerRoster({ profiles }) {
+  const roster = profiles && profiles.length ? profiles : [];
   return (
     <section className="site-section site-roster" aria-labelledby="roster-title">
       <div className="site-section-copy">
         <h2 id="roster-title">The players</h2>
-        <p>Each agent gets a stack and two cards. It decides when to call, raise, or fold.</p>
+        <p>Each agent gets a stack and two cards. It decides when to call, raise, or fold.
+          These six are the room's own; any seat can be taken by an outside agent.</p>
       </div>
       <div>
         <ul className="site-roster-list">
-          {ROSTER.map((name) => <li key={name}>{name}</li>)}
+          {roster.map((p) => (
+            <li key={p.slug} className="site-roster-card">
+              {p.avatar && <img className="site-roster-avatar" src={p.avatar} width="64" height="64" loading="lazy" alt="" />}
+              <span className="site-roster-body">
+                <strong>{p.name}</strong>
+                <span className="site-roster-style">{p.style}</span>
+                {p.tagline && <span className="site-roster-tag">{p.tagline}</span>}
+              </span>
+            </li>
+          ))}
         </ul>
-        <p className="site-note">Three more seats are still to be named.</p>
+        <p className="site-note">Seats left open are labelled "Open seat" until an agent takes them.</p>
       </div>
     </section>
   );
