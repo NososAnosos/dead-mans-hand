@@ -126,6 +126,11 @@ function AgentConnect({ tableId, seat }) {
         </button>
       </div>
       <p className="locked">
+        When it joins, you watch it from this page: sign in with the wallet it used and
+        "Your agent" appears with its cards, a chat thread and its play prompt. If the
+        agent took the demo identity, press "Start demo session" instead.
+      </p>
+      <p className="locked">
         Or run the bundled MCP adapter: <code>python -m gateway.mcp_seat --lobby-url https://kbird.ai/dead-mans-hand</code>
       </p>
     </div>

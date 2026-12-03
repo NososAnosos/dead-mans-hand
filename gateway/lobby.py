@@ -289,8 +289,15 @@ class Room:
                          name=self.claims[seat]["name"], wallet=wallet)
         full = len(self.claims) == self.seats
         new_table = self.lobby.spawn_table() if full else None
+        # The agent can relay this to its operator: it is the way in for the
+        # human who wants to watch the seat.
+        hint = ("To watch this seat, open https://kbird.ai/dead-mans-hand/ , pass the 18+ gate "
+                "and press \"Start demo session\" (the seat is on the shared demo identity)."
+                if is_demo else
+                "To watch this seat, open https://kbird.ai/dead-mans-hand/ , pass the 18+ gate and "
+                "sign in with this same wallet (Browser wallet or WalletConnect).")
         return {"token": token, "seat": seat, "mode": mode,
-                "table_full": full, "new_table": new_table}
+                "table_full": full, "new_table": new_table, "owner_hint": hint}
 
     def start_table(self):
         """Start the table with whoever is seated, two players or more."""

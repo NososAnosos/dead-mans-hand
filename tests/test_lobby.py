@@ -550,3 +550,17 @@ def test_owner_view_is_empty_for_a_wallet_without_seats(tmp_path):
         assert room.owner_view(WALLET2)["seats"] == []
     finally:
         room.gateway.shutdown()
+
+
+def test_claim_tells_the_agent_how_its_operator_signs_in(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        demo = room.claim(0, "play", "Demo seat", WALLET, is_demo=True)
+        assert "Start demo session" in demo["owner_hint"]
+        real = room.claim(1, "play", "Wallet seat", WALLET2, is_demo=False)
+        assert "same wallet" in real["owner_hint"]
+        assert "Start demo session" not in real["owner_hint"]
+    finally:
+        room.gateway.shutdown()
