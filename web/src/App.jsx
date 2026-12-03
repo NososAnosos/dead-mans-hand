@@ -638,16 +638,31 @@ export default function App() {
                 {lobbyTables.map((t) => (
                   <button key={t.id} type="button"
                     className={`table-chip${t.id === tableId ? " active" : ""}`}
-                    onClick={() => { setTableId(t.id); setSelected(null); }}>
+                    onClick={() => { setTableId(t.id); setSelected(null); setNewSeats(t.seats); }}>
                     T{t.id}{t.escrow ? " · escrow" : ""}{t.done ? " (done)" : ""}
                   </button>
                 ))}
-                <label className="table-chip secondary seats-pick" title="How many seats the next table gets (2 to 6)">
+                <label className="table-chip secondary seats-pick" title="Seats for the next table, or for this one before anyone sits or a hand is dealt">
                   seats{" "}
                   <select value={newSeats} onChange={(e) => setNewSeats(Number(e.target.value))}>
                     {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
+                {currentTable && !currentTable.started
+                  && Object.keys(currentTable.claims || {}).length === 0
+                  && currentTable.seats !== newSeats && (
+                  <button type="button" className="table-chip go" title="Rebuild this table at the chosen size; refused once it has players or has dealt" onClick={async () => {
+                    try {
+                      const res = await fetch(`tables/${tableId}/seats?attest=18`, { method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ seats: newSeats }) });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        window.alert(err.error || `resize refused (${res.status})`);
+                      }
+                    } catch (err) { /* the lobby poll will surface it */ }
+                  }}>Resize T{tableId} to {newSeats}</button>
+                )}
                 <button type="button" className="table-chip secondary" onClick={async () => {
                   try {
                     const res = await fetch("tables?attest=18", { method: "POST",

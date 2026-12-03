@@ -382,6 +382,40 @@ def test_taking_a_house_player_out_pays_its_stack_back_into_its_wallet(env, monk
     assert err.value.status == 404
 
 
+def test_seating_one_house_player_puts_them_across_the_table(env, monkeypatch):
+    """One click seats one regular, opposite the wallet that asked - not the whole table."""
+    import gateway.lobby as lobby_mod
+
+    acct = Account.create()
+    monkeypatch.setattr(lobby_mod, "_house_wallet_rows",
+                        lambda: [("Baron (test)", acct.address, Web3.to_hex(acct.key))])
+    monkeypatch.setattr(lobby_mod.Room, "spawn_driver", lambda self, *a, **k: None)
+
+    wallet = env.wallet()
+    env.buy_in(wallet, 50)
+    env.room.claim(0, "play", "Ada", wallet)
+    seated = env.room.fill_house(1, wallet=wallet)
+    assert len(seated) == 1
+    assert seated[0]["seat"] == 1                      # opposite seat 0 at a three-handed table
+
+
+def test_a_table_can_be_resized_until_someone_sits_or_it_deals(env):
+    lobby = env.lobby
+    assert lobby.rooms[1].seats == 3
+    out = lobby.resize_table(1, 5)
+    assert out["seats"] == 5 and lobby.rooms[1].seats == 5
+    room = lobby.rooms[1]
+    wallet = env.wallet()
+    env.buy_in(wallet, 50, room=room)
+    room.claim(0, "play", "Ada", wallet)
+    with pytest.raises(Reject) as err:                 # a seated player pins the size
+        lobby.resize_table(1, 2)
+    assert err.value.status == 409 and "fixed now" in str(err.value)
+    with pytest.raises(Reject) as err:                 # and so does a nonsense number
+        lobby.resize_table(1, 9)
+    assert err.value.status == 400
+
+
 def test_the_gas_faucet_pays_once_per_wallet_and_stops_at_its_daily_cap(env):
     lobby = env.lobby
     first = env.chain.add_signer(Web3.to_hex(Account.create().key))

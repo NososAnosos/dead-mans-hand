@@ -484,14 +484,14 @@ class Room:
             note += " The seat's stack goes back to that player's wallet out of the escrow."
         return {"seat": seat, "name": name, "when": when, "note": note}
 
-    def fill_house(self, count=None):
-        """Seat house players in the lowest free seats; returns what was seated."""
+    def fill_house(self, count=None, wallet=None):
+        """Seat house players, nearest first, starting opposite the asking wallet."""
         free = [s for s in range(self.seats) if s not in self.claims]
         if not free:
             return []
         want = len(free) if count is None else max(0, min(int(count), len(free)))
         seated = []
-        for seat in free[:want]:
+        for seat in self._house_seat_order(free, wallet)[:want]:
             player = HOUSE_PLAYERS[seat % len(HOUSE_PLAYERS)]
             if player["name"] in {c["name"] for c in self.claims.values()}:
                 # never seat the same house player twice at one table
@@ -504,6 +504,26 @@ class Room:
             except Reject:
                 continue
         return seated
+
+    def _house_seat_order(self, free, wallet=None):
+        """Free seats, nearest to the one opposite the asking wallet first.
+
+        A visitor who asks for a house player is offering them a game: the regular
+        sits across the table where the visitor can see them, not next door.
+        """
+        anchor = None
+        if wallet:
+            anchor = next((s for s, c in self.claims.items()
+                           if (c.get("wallet") or "").lower() == wallet.lower()), None)
+        if anchor is None:
+            return sorted(free)
+        opposite = (anchor + self.seats // 2) % self.seats
+
+        def distance(seat):
+            span = abs(seat - opposite)
+            return min(span, self.seats - span)
+
+        return sorted(free, key=lambda s: (distance(s), s))
 
     def queue_for_seat(self, wallet):
         """A wallet with nowhere to sit waits for a house seat at the hand break."""
@@ -1253,6 +1273,45 @@ class Lobby:
         finally:
             self._auditing = False
 
+    def resize_table(self, table_id, seats):
+        """Set a table's seat count while nothing has happened at it yet.
+
+        The deal engine fixes the seat count when a Room is built, so this replaces
+        the room with a fresh one under the same table number. It is refused the
+        moment a seat is claimed or a hand has been dealt: a hand already in play
+        must never change shape under the players.
+        """
+        room = self.rooms.get(table_id)
+        if room is None:
+            raise Reject(404, f"there is no table {table_id}")
+        if type(seats) is not int or not 2 <= seats <= 6:
+            raise Reject(400, "seats must be an integer from 2 to 6")
+        if room.started or room.claims or room.session.records or room.session.hand_id > 1:
+            raise Reject(409, "this table's size is fixed now that it has players or has dealt; "
+                              "open a new table at the size you want")
+        if seats == room.seats:
+            return room.summary()
+        old_bytes, escrow, bots = getattr(room, "table_bytes", None), room.escrow, bool(room.bots)
+        try:
+            room.gateway.shutdown()
+        except Exception:
+            pass
+        for seat in list(room.procs):
+            room.kill_bot(seat)
+        self.rooms.pop(table_id, None)
+        if escrow and self.journal is not None and old_bytes is not None:
+            self.journal.close(old_bytes)      # nothing was ever deposited at it
+        self.rooms[table_id] = Room(
+            self, table_id, seats, self.hands, self.seconds, bots,
+            model=self.model, model_port=self.model_port,
+            personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
+            tournament=self.tournament, escrow=escrow,
+        )
+        if escrow and self.journal is not None:
+            self.journal.open(self.rooms[table_id].table_bytes)
+        self.audit(table_id, "table-resized", seats=seats)
+        return self.rooms[table_id].summary()
+
     def keep_a_live_table(self):
         """The room always offers a game: when every table is finished, open one."""
         if not self.rooms:
@@ -1550,6 +1609,8 @@ def lobby_handler(lobby):
                     if route == "spectator-chat":
                         return self.reply(200, room.post_spectator_chat(
                             body.get("name"), body.get("text")))
+                    if route == "seats":
+                        return self.reply(200, lobby.resize_table(room.id, body.get("seats")))
                     if route == "house":
                         auth_token = body.get("auth_token")
                         session = get_session(auth_token) if isinstance(auth_token, str) else None
@@ -1563,7 +1624,7 @@ def lobby_handler(lobby):
                         count = body.get("count")
                         if count is not None and type(count) is not int:
                             raise Reject(400, "count must be an integer")
-                        seated = room.fill_house(count)
+                        seated = room.fill_house(count, wallet=session.address)
                         started = False
                         if body.get("start") and not room.started and len(room.claims) >= 2:
                             room.start_table()

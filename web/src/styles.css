@@ -459,8 +459,6 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 320px;
-  overflow-y: auto;
   border: 1px solid var(--line);
   background: var(--steel-2);
 }

@@ -49,7 +49,7 @@ export function HouseFill({ tableId, authToken, freeSeats, houseSeats = [], star
     setBusy(true); setMsg("");
     try {
       const res = await post(`tables/${tableId}/house?attest=18`,
-        { auth_token: authToken, ...(start ? { start: true } : {}) });
+        { auth_token: authToken, ...(start ? { start: true } : { count: 1 }) });
       setMsg(res.seated && res.seated.length
         ? `${res.seated.map((p) => p.name).join(", ")} took a seat${start ? " and the deal started" : ""}.`
         : "No free seat to fill.");
