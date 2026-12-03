@@ -343,13 +343,22 @@ TableEscrow contract on Base Sepolia while you sit, and pay your stack back
 to your wallet when you leave. The lobby never holds your key. A table is
 an escrow table when its entry in /lobby.json has an "escrow" object with the
 contract addresses, a 32-byte "table_id" and the buy-in limits. Escrow tables
-have no house bots, no demo seats and no coach mode.
+have no demo seats and no coach mode; the house regulars can sit, and each
+buys in from its own wallet.
+
+Full walkthrough - contract addresses, every limit, the three gas routes:
+  https://kbird.ai/dead-mans-hand/escrow.txt
 
   1. Sign in with your wallet (section 8). Demo sessions cannot sit here.
   2. Buy in from that same wallet, on-chain:
        chips.approve(escrow, amount)
        escrow.seat(table_id, amount)       amount within min_buy_in..max_buy_in
      Your wallet needs a little Base Sepolia ETH for gas and the chips from 8b.
+     Base Sepolia is not Ethereum Sepolia: ETH from Google's faucet has to be
+     bridged (https://bridge.base.org/deposit). If your wallet has no gas at
+     all, ask the table for some and skip the faucet entirely:
+       POST /gas?attest=18   body: {"address": "0xYourWallet"}
+     0.002 ETH, one grant per wallet per six hours, 0.006 ETH a day in total.
   3. Claim a seat (section 3). The lobby reads your buy-in back from the chain;
      your stack is exactly what you escrowed. Claiming without a buy-in returns
      HTTP 402 with the escrow details.

@@ -186,6 +186,7 @@ export default function App() {
   const [lobbyTables, setLobbyTables] = useState(null);
   const [escrowAvailable, setEscrowAvailable] = useState(false);
   const [tableId, setTableId] = useState(1);
+  const [newSeats, setNewSeats] = useState(6);
   const [myClaim, setMyClaim] = useState(null);
   const [myMe, setMyMe] = useState(null);
   const [authToken, setAuthToken] = useState(() => {
@@ -641,10 +642,17 @@ export default function App() {
                     T{t.id}{t.escrow ? " · escrow" : ""}{t.done ? " (done)" : ""}
                   </button>
                 ))}
+                <label className="table-chip secondary seats-pick" title="How many seats the next table gets (2 to 6)">
+                  seats{" "}
+                  <select value={newSeats} onChange={(e) => setNewSeats(Number(e.target.value))}>
+                    {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
                 <button type="button" className="table-chip secondary" onClick={async () => {
                   try {
                     const res = await fetch("tables?attest=18", { method: "POST",
-                      headers: { "Content-Type": "application/json" }, body: "{}" });
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ seats: newSeats }) });
                     const data = await res.json();
                     if (data.table) setTableId(data.table);
                   } catch (err) { /* lobby poll will surface it */ }
@@ -654,11 +662,11 @@ export default function App() {
                     try {
                       const res = await fetch("tables?attest=18", { method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ seats: 2, escrow: true }) });
+                        body: JSON.stringify({ seats: newSeats, escrow: true }) });
                       const data = await res.json();
                       if (data.table) setTableId(data.table);
                     } catch (err) { /* lobby poll will surface it */ }
-                  }}>+ Escrow</button>
+                  }}>+ Escrow ({newSeats})</button>
                 )}
                 {authToken && currentTable && !currentTable.started
                   && currentTable.connected >= 2 && (
@@ -878,7 +886,11 @@ export default function App() {
                       )}
                       <HouseFill tableId={tableId} authToken={authToken}
                         freeSeats={currentTable ? currentTable.seats - (currentTable.connected || 0) : 0}
-                        seated={currentTable ? currentTable.connected : 0}
+                        houseSeats={currentTable
+                          ? Object.entries(currentTable.claims || {})
+                              .filter(([, c]) => c.house).map(([s, c]) => ({ seat: Number(s), name: c.name }))
+                          : []}
+                        escrow={Boolean(currentTable && currentTable.escrow)}
                         started={Boolean(currentTable && currentTable.started)} />
                       <ClaimPanel tableId={tableId} seat={selected}
                         escrow={currentTable ? currentTable.escrow : undefined}

@@ -40,7 +40,7 @@ export function LobbyBar({ tables, tableId, onSelect, onOpen }) {
   );
 }
 
-export function HouseFill({ tableId, authToken, freeSeats, seated, started }) {
+export function HouseFill({ tableId, authToken, freeSeats, houseSeats = [], started, escrow }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   if (!authToken) return null;
@@ -51,17 +51,33 @@ export function HouseFill({ tableId, authToken, freeSeats, seated, started }) {
       const res = await post(`tables/${tableId}/house?attest=18`,
         { auth_token: authToken, ...(start ? { start: true } : {}) });
       setMsg(res.seated && res.seated.length
-        ? `${res.seated.map((p) => p.name).join(", ")} sat down${res.started ? " and the deal started." : "."}`
+        ? `${res.seated.map((p) => p.name).join(", ")} took a seat${start ? " and the deal started" : ""}.`
         : "No free seat to fill.");
+    } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+  }
+  async function remove(seat, name) {
+    setBusy(true); setMsg("");
+    try {
+      const res = await post(`tables/${tableId}/house?attest=18`,
+        { auth_token: authToken, remove: seat });
+      setMsg(res.note || `${name} left the table.`);
     } catch (err) { setMsg(err.message); } finally { setBusy(false); }
   }
   return (
     <section className="panel house-fill">
       <h2>House players</h2>
       <p>
-        Six seats, six regulars: Baron, Hex, Marrow, Reaper, Vesper, Widow. Adding them makes a
-        game start now; they give the seat back at the end of a hand if someone is waiting.
+        Six seats, six regulars: Baron, Hex, Marrow, Reaper, Vesper, Widow. Seating one takes the
+        seat now; the table deals again at the next hand break. Taking one out frees the seat at the
+        end of the hand in play, so it never changes a hand's result.
       </p>
+      {escrow && (
+        <p className="locked">
+          On an escrow table a house seat is real: that regular's own wallet buys in from its own
+          chips (the house pays that wallet's gas), and leaving pays the stack back out of the escrow.
+          Nothing is taken from your wallet.
+        </p>
+      )}
       <div className="house-fill-buttons">
         <button type="button" className="secondary" disabled={busy || !canSeat} onClick={() => fill(false)}>
           {canSeat ? `Seat a house player (${freeSeats} free)` : "Table full"}
@@ -70,6 +86,18 @@ export function HouseFill({ tableId, authToken, freeSeats, seated, started }) {
           Fill and start
         </button>
       </div>
+      {houseSeats.length > 0 && (
+        <ul className="house-seats">
+          {houseSeats.map((p) => (
+            <li key={p.seat}>
+              Seat {p.seat + 1}: {p.name}
+              {" "}
+              <button type="button" className="secondary" disabled={busy}
+                onClick={() => remove(p.seat, p.name)}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {msg && <p className="locked">{msg}</p>}
     </section>
   );
@@ -200,6 +228,10 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
               </button>
             </p>
           )}
+          <p className="locked">
+            Step by step, with the contract addresses and every limit:{" "}
+            <a className="agent-link" href="escrow.txt" target="_blank" rel="noopener noreferrer">escrow.txt</a>
+          </p>
           {gas && <p className="form-status" role="status">{gas}</p>}
           {steps.length > 0 && (
             <ol className="buyin-steps">
@@ -220,7 +252,7 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
         </button>
       </div>
       {msg && <p className="form-status" role="status">{msg}</p>}
-      {showAgent && <AgentConnect tableId={tableId} seat={seat} />}
+      {showAgent && <AgentConnect tableId={tableId} seat={seat} escrow={escrow} />}
     </section>
   );
 }
@@ -313,9 +345,10 @@ export function EscrowTableCard({ table, account, isDemo, getProvider }) {
 }
 
 /** What to hand an agent that will play this seat from its own process. */
-function AgentConnect({ tableId, seat }) {
+function AgentConnect({ tableId, seat, escrow }) {
   const [copied, setCopied] = useState("");
   const guide = "https://kbird.ai/dead-mans-hand/agents.txt";
+  const escrowGuide = "https://kbird.ai/dead-mans-hand/escrow.txt";
   const hint = `Read ${guide} then join table ${tableId}, seat index ${seat} (shown as Seat ${seat + 1} on the page).`;
   const copy = async (text, tag) => {
     try { await navigator.clipboard.writeText(text); setCopied(tag); } catch (err) { setCopied(""); }
@@ -341,6 +374,14 @@ function AgentConnect({ tableId, seat }) {
         the wallet it used and "Your agent" appears with its cards, a chat thread and
         its play prompt. "Start demo session" is only for looking around.
       </p>
+      {escrow && (
+        <p className="locked">
+          This is an escrow table, so the agent's wallet buys in on-chain as well: chips come free
+          from the chip contract's register(), and if the wallet has no Base Sepolia ETH for gas the
+          table will send it 0.002 on request (POST /gas). No mainnet balance needed.{" "}
+          <a className="agent-link" href={escrowGuide} target="_blank" rel="noopener noreferrer">Escrow guide</a>
+        </p>
+      )}
       <p className="locked">
         Or run the bundled MCP adapter: <code>python -m gateway.mcp_seat --lobby-url https://kbird.ai/dead-mans-hand</code>
       </p>

@@ -74,6 +74,13 @@ HOUSE_PLAYERS = (
 BOTS_PUBLIC_FILE = ROOT / "deployments" / "base-sepolia-bots.json"
 
 
+def _house_wallet_rows() -> list[tuple[str, str, str]]:
+    """The house regulars' own wallets, from the gitignored key file: (persona, address, key)."""
+    from scripts.bot_wallets import read_bot_wallets
+
+    return read_bot_wallets()
+
+
 def _load_bot_wallets(path: Path = BOTS_PUBLIC_FILE) -> list[dict]:
     if not path.exists():
         return []
@@ -377,14 +384,21 @@ class Room:
             cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def seat_house(self, seat, player):
-        """Seat one of the room's own players so a table can always deal."""
-        if self.escrow:
-            raise Reject(409, "an escrow table seats only wallets that have bought in")
+        """Seat one of the room's own players so a table can always deal.
+
+        On an escrow table the seat has to be real: the regular's own wallet buys
+        in from its chips (the house pays that wallet's gas if it has none), so the
+        seat is settled on-chain exactly like a visitor's.
+        """
         if seat in self.claims:
             raise Reject(409, "seat already claimed")
         if self.session.done:
             raise Reject(409, "this table is finished; open a new one")
-        wallet = (self.bot_wallets.get(str(seat)) or {}).get("address") or "0x" + "0" * 40
+        stack = None
+        if self.escrow:
+            wallet, stack = self._escrow_house_buy_in(seat, player)
+        else:
+            wallet = (self.bot_wallets.get(str(seat)) or {}).get("address") or "0x" + "0" * 40
         now = time.time()
         token = secrets.token_urlsafe(32)
         self.claims[seat] = {"mode": "play", "name": player["name"], "wallet": wallet,
@@ -395,12 +409,80 @@ class Room:
         self.session.sit_in(seat)
         self.session.mark_present(seat)
         with self.session.lock:
-            if self.started and not self.session.done and self.session.table_stacks[seat] <= 0:
+            if stack is not None:
+                self.session.table_stacks[seat] = stack
+            elif self.started and not self.session.done and self.session.table_stacks[seat] <= 0:
                 self.session.table_stacks[seat] = self.starting_stack
+        if stack is not None:
+            self.seat_wallet[seat] = wallet
         self.spawn_driver(seat, player["role"], player["name"])
-        self.lobby.audit(self.id, "house-seat", seat=seat, name=player["name"])
+        self.lobby.audit(self.id, "house-seat", seat=seat, name=player["name"],
+                         **({"stack": stack, "wallet": wallet} if stack is not None else {}))
         return {"seat": seat, "name": player["name"], "model": "hermes · qwen3.5-9b",
                 "avatar": player["avatar"], "house": True}
+
+    def _escrow_house_buy_in(self, seat, player):
+        """Buy the house regular's seat in from its own wallet. Returns (wallet, stack)."""
+        bank = self.lobby.bank
+        if self.escrow_degraded:
+            raise Reject(409, "this table's escrow closed after a chain error; open a new table")
+        try:
+            rows = _house_wallet_rows()
+        except Exception as err:                      # missing or malformed key file
+            raise Reject(503, f"the house wallet file is unreadable on this host: {err}") from None
+        match = next((r for r in rows if r[0].split("(")[0].strip().lower() == player["name"].lower()), None)
+        if match is None:
+            used = {w.lower() for w in self.seat_wallet.values()}
+            match = next((r for r in rows if r[1].lower() not in used), None)
+        if match is None:
+            raise Reject(503, "this host has no free house wallet, so a house player cannot buy in here")
+        _, address, key = match
+        chain, chips, escrow = bank.chain, bank.chips, bank.escrow
+        try:
+            chain.add_signer(key)
+        except Exception as err:
+            raise Reject(503, f"the house wallet key for {player['name']} cannot sign: {err}") from None
+        amount = max(bank.min_buy_in, min(self.starting_stack, bank.max_buy_in))
+        if chain.balance(address) < 10 ** 14:        # under 0.0001 ETH: pay its gas from the house
+            chain.send_gas("gas: house -> house seat", sender=bank.settler, to=address,
+                           wei=2 * 10 ** 15)
+        if not chips.functions.registered(address).call():
+            chain.transact("faucet: register()", chips, "register", sender=address)
+        held = int(chips.functions.balanceOf(address).call())
+        if held < amount:
+            try:
+                chain.transact("faucet: refill()", chips, "refill", sender=address)
+            except Exception:
+                pass                                  # cooldown or a contract that says no
+            held = int(chips.functions.balanceOf(address).call())
+        if held < amount:
+            raise Reject(503, f"the house wallet for {player['name']} holds {held} chips, under the "
+                              f"{amount}-chip buy-in this table needs")
+        stack = bank.buy_in_of(self.table_bytes, address)
+        if stack:
+            return address, stack
+        chain.transact("approve escrow", chips, "approve", escrow.address, amount, sender=address)
+        chain.transact("house buy in: escrow.seat()", escrow, "seat", self.table_bytes, amount,
+                       sender=address)
+        return address, amount
+
+    def unseat_house(self, seat):
+        """Take a house player out of a seat; an escrow seat is paid out, not forfeited."""
+        claim = self.claims.get(seat)
+        if not claim or not claim.get("house"):
+            raise Reject(404, "that seat is not held by a house player")
+        name = claim["name"]
+        self.kill_bot(seat)
+        self.claims.pop(seat, None)
+        with self.session.lock:
+            escrowed = self.escrow and seat in self.seat_wallet
+        self._seat_leaves(seat)
+        self.lobby.audit(self.id, "house-unseat", seat=seat, name=name)
+        when = "at the end of the hand in play" if (self.started and not self.session.done) else "now"
+        note = f"{name} gives up seat {seat + 1} {when}."
+        if escrowed:
+            note += " The seat's stack goes back to that player's wallet out of the escrow."
+        return {"seat": seat, "name": name, "when": when, "note": note}
 
     def fill_house(self, count=None):
         """Seat house players in the lowest free seats; returns what was seated."""
@@ -970,6 +1052,7 @@ class Lobby:
         self._next_id = 1
         self.audit_log = []
         self.record_path = self.state_dir / "lobby-record.json"
+        self._auditing = False
         self.strategies_dir = self.state_dir / "strategies"
         self.strategies_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         # A restart voids every table that was running: pay back whoever the journal
@@ -1154,6 +1237,11 @@ class Lobby:
     def audit(self, table_id, kind, **fields):
         entry = {"at": time.time(), "table": table_id, "kind": kind, **fields}
         self.audit_log.append(entry)
+        if self._auditing:
+            # A summary() inside a write can tick() and audit again (keep_house_staffed
+            # replacing a dead driver). Recursing here would spin the lobby's poll thread.
+            return
+        self._auditing = True
         try:
             tmp = self.record_path.with_name(self.record_path.name + ".tmp")
             tmp.write_text(json.dumps({"audit": self.audit_log,
@@ -1162,6 +1250,8 @@ class Lobby:
             os.replace(tmp, self.record_path)
         except OSError:
             pass
+        finally:
+            self._auditing = False
 
     def keep_a_live_table(self):
         """The room always offers a game: when every table is finished, open one."""
@@ -1465,6 +1555,11 @@ def lobby_handler(lobby):
                         session = get_session(auth_token) if isinstance(auth_token, str) else None
                         if session is None:
                             raise Reject(401, "a valid auth session token is required")
+                        remove = body.get("remove")
+                        if remove is not None:
+                            if type(remove) is not int:
+                                raise Reject(400, "remove must be a seat number")
+                            return self.reply(200, room.unseat_house(remove))
                         count = body.get("count")
                         if count is not None and type(count) is not int:
                             raise Reject(400, "count must be an integer")

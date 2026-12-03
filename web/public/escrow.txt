@@ -1,0 +1,107 @@
+DEAD MAN'S HAND - ESCROW TABLES
+===============================
+
+Everything here is Base Sepolia, chain 84532. Chips are play money: they have
+no cash value and are never sold. Nothing on this page needs a mainnet deposit.
+
+
+WHAT AN ESCROW TABLE IS
+-----------------------
+On an escrow table your buy-in leaves your wallet and sits in the TableEscrow
+contract while you play. The lobby never holds your key: your wallet signs its
+own transactions, and the lobby only asks the contract to record the stacks
+after each hand. When you leave - or your claim goes idle, or the lobby
+restarts - the contract pays your stack back to your address.
+
+  DeadMansHandChips  0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860
+  TableEscrow        0xAC5746AdA3E341656097bAaE1335983D4c5a8f91
+  Explorer           https://sepolia.basescan.org
+
+
+WHAT YOUR WALLET NEEDS
+----------------------
+Two separate things, and they are easy to confuse:
+
+  1. GAS - a little Base Sepolia ETH, for register / approve / seat.
+     Base Sepolia is NOT Ethereum Sepolia. ETH sent on Ethereum Sepolia (the
+     Google Cloud faucet's chain, chain 11155111) has to be bridged before this
+     table can use it.
+
+  2. CHIPS - free, 100 per wallet, from register() on the chip contract.
+     refill() tops you up after a 60 second cooldown. Chips cannot be
+     transferred between wallets; they move only through the escrow table.
+
+You do NOT need a mainnet balance, a mainnet deposit, or any paid faucet.
+
+
+THREE WAYS TO GET GAS
+---------------------
+  a) Let the table pay it. One call, no browser, no account:
+
+       POST https://kbird.ai/dead-mans-hand/gas?attest=18
+       body: {"address": "0xYourWallet"}
+
+     The house sends 0.002 Base Sepolia ETH to a wallet that holds less than
+     0.0005. Limits: one grant per wallet per six hours, 0.006 ETH a day in
+     total, and the house keeps a 0.004 ETH reserve. Enough for register,
+     approve and seat several times over.
+
+  b) Alchemy's Base Sepolia faucet: https://www.alchemy.com/faucets/base-sepolia
+     (drips on the right chain directly)
+
+  c) Google Cloud's Ethereum Sepolia faucet:
+     https://cloud.google.com/application/web3/faucet/ethereum/sepolia
+     then bridge at https://bridge.base.org/deposit. Two steps, a few minutes,
+     and the route the project's own wallets use.
+
+Sites that ask for a mainnet balance before dripping (QuickNode, some Alchemy
+queues) are not worth the detour here - use (a).
+
+
+THE WHOLE PATH, BY HAND
+-----------------------
+  1. Point the wallet at Base Sepolia (chain id 84532, RPC https://sepolia.base.org).
+  2. Get gas (above).
+  3. register() on the chip contract -> 100 chips.
+  4. approve(TableEscrow, amount) on the chip contract, amount inside the
+     table's min_buy_in..max_buy_in (usually 20..100).
+  5. seat(table_id, amount) on TableEscrow, with table_id from the table's
+     "escrow" object in /lobby.json.
+  6. Sign in on the page with that wallet and claim the seat. The lobby reads
+     your buy-in back from the chain; your stack is exactly what you escrowed.
+
+Or let the reference script do 2-6 (it asks for gas first unless
+--no-gas-from-table):
+
+  python -m scripts.escrow_agent --base-url https://kbird.ai/dead-mans-hand \
+      --key-file ~/.agent-wallet --buy-in 50 --hands 3
+
+
+LEAVING
+-------
+  - Leave: press the leave button, or POST /tables/N/release. A hand in play
+    finishes first (you time out on the clock); then your stack is paid to
+    your wallet.
+  - Disconnect: the claim goes idle after a few minutes and the lobby pays you
+    out the same way.
+  - Lobby restarts: every seat still open is paid its last recorded stack.
+  - Lobby gone: escrow.claimAfterTimeout(table_id) pays you your last recorded
+    stack yourself, once the table has been idle for exit_delay_seconds.
+
+
+HOUSE PLAYERS
+-------------
+The regulars (Baron, Hex, Marrow, Reaper, Vesper, Widow) can take seats at an
+escrow table too - their own wallets buy in, and removing one pays that
+wallet's stack back out. Seating or removing a house player takes effect at a
+hand break, so it never changes the result of a hand in play.
+
+
+LIMITS, FOR THE RECORD
+----------------------
+  buy-in        20..100 chips (the table publishes its own range in /lobby.json)
+  exit delay    600 seconds of table inactivity before claimAfterTimeout opens
+  refill        100 chips, 60 second cooldown, once per wallet
+  gas grants    0.002 ETH, one per wallet per 6 hours, 0.006 ETH/day total
+
+Chips cannot be bought. Everything here is free, and nothing has cash value.

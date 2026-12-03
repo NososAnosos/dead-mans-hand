@@ -111,7 +111,6 @@ def test_escrow_tables_refuse_demo_coach_bots_and_double_seats(env):
         env.room.claim(0, "play", "Demo", wallet, is_demo=True)
     with pytest.raises(Reject, match="no house bot"):
         env.room.claim(0, "coach", "Coach", wallet)
-    assert env.room.fill_house() == []
     env.room.claim(0, "play", "Ada", wallet)
     with pytest.raises(Reject, match="already holds a seat"):
         env.room.claim(1, "play", "Ada again", wallet)
@@ -338,6 +337,49 @@ def test_the_table_pays_a_fresh_agents_gas_so_it_can_buy_in_alone(env):
     audit = [a for a in env.lobby.audit_log if a["kind"] == "gas-faucet"]
     assert audit and audit[-1]["wallet"] == agent
     assert (env.lobby.state_dir / "gas-faucet.json").exists()
+
+
+def test_a_house_player_buys_its_own_seat_on_an_escrow_table(env, monkeypatch):
+    """The regulars are not free seats: each buys in from its own wallet, so checkpoints cover them."""
+    import gateway.lobby as lobby_mod
+
+    rows = []
+    for name in ("Baron", "Hex", "Marrow", "Reaper", "Vesper", "Widow"):
+        acct = Account.create()
+        rows.append((f"{name} (test)", acct.address, Web3.to_hex(acct.key)))
+    monkeypatch.setattr(lobby_mod, "_house_wallet_rows", lambda: rows)
+    monkeypatch.setattr(lobby_mod.Room, "spawn_driver", lambda self, *a, **k: None)
+
+    seated = env.room.fill_house(1)
+    assert [p["name"] for p in seated] == ["Baron"]
+    seat = seated[0]["seat"]
+    wallet = env.room.seat_wallet[seat]
+    assert wallet.lower() == rows[0][1].lower()
+    assert env.escrow.functions.isSeated(wallet).call()
+    assert env.bank.buy_in_of(env.room.table_bytes, wallet) == 100
+    assert env.room.session.table_stacks[seat] == 100
+    seats = [a for a in env.lobby.audit_log if a["kind"] == "house-seat"]
+    assert seats and seats[-1]["wallet"].lower() == rows[0][1].lower()
+
+
+def test_taking_a_house_player_out_pays_its_stack_back_into_its_wallet(env, monkeypatch):
+    import gateway.lobby as lobby_mod
+
+    acct = Account.create()
+    monkeypatch.setattr(lobby_mod, "_house_wallet_rows",
+                        lambda: [("Baron (test)", acct.address, Web3.to_hex(acct.key))])
+    monkeypatch.setattr(lobby_mod.Room, "spawn_driver", lambda self, *a, **k: None)
+
+    seat = env.room.fill_house(1)[0]["seat"]
+    wallet = env.room.seat_wallet[seat]
+    out = env.room.unseat_house(seat)
+    assert out["when"] == "now" and "goes back" in out["note"]
+    assert seat not in env.room.claims
+    assert not env.escrow.functions.isSeated(wallet).call()
+    assert env.chips.functions.balanceOf(wallet).call() == 100      # chips returned, not burned
+    with pytest.raises(Reject) as err:                             # a second remove is refused
+        env.room.unseat_house(seat)
+    assert err.value.status == 404
 
 
 def test_the_gas_faucet_pays_once_per_wallet_and_stops_at_its_daily_cap(env):
