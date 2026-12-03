@@ -46,6 +46,7 @@ class BaseSepoliaLobbyBridge:
         state_dir: Path | None = None,
         cache_ttl: float = 15.0,
         escrow_cooldown: float = 15.0,
+        escrow_hourly_cap: int = 20,
         rpc_url: str = DEFAULT_RPC,
     ):
         self.deployment_path = Path(deployment_path)
@@ -55,6 +56,8 @@ class BaseSepoliaLobbyBridge:
         self.state_dir = Path(state_dir) if state_dir else None
         self.cache_ttl = cache_ttl
         self.escrow_cooldown = escrow_cooldown
+        self.escrow_hourly_cap = escrow_hourly_cap
+        self._escrow_stamps: list[float] = []
         self.rpc_url = rpc_url
 
         self._lock = threading.Lock()
@@ -199,6 +202,26 @@ class BaseSepoliaLobbyBridge:
             "receipts": list(self.receipts[-10:]),
         }
 
+    def _claim_escrow_slot(self, now: float | None = None) -> None:
+        """Rate-limit the public escrow button: per-call cooldown plus an hourly cap.
+
+        Every call spends house gas, so a stranger holding the page must not be
+        able to drain the wallet by clicking.
+        """
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            wait = self.escrow_cooldown - (now - self._last_escrow_at)
+            if wait > 0:
+                raise RuntimeError(f"escrow test cooldown active ({wait:.0f}s remaining)")
+            recent = [t for t in self._escrow_stamps if now - t < 3600.0]
+            if len(recent) >= self.escrow_hourly_cap:
+                raise RuntimeError(
+                    f"escrow test hourly cap reached ({self.escrow_hourly_cap}/hour); try again later"
+                )
+            recent.append(now)
+            self._escrow_stamps = recent
+            self._last_escrow_at = now
+
     def run_escrow_test_hand(self, *, seat_a: int = 0, seat_b: int = 1, buy_in: int = 100) -> dict[str, Any]:
         """Deposit chips from two bot wallets into TableEscrow, play a hand, and settle on Base Sepolia."""
         if not self.escrow_enabled:
@@ -208,12 +231,7 @@ class BaseSepoliaLobbyBridge:
         if not (10 <= buy_in <= 100):
             raise ValueError("buy_in must be between 10 and 100 testnet chips")
 
-        with self._lock:
-            now = time.monotonic()
-            wait = self.escrow_cooldown - (now - self._last_escrow_at)
-            if wait > 0:
-                raise RuntimeError(f"escrow test cooldown active ({wait:.0f}s remaining)")
-            self._last_escrow_at = now
+        self._claim_escrow_slot()
 
         bots = read_bot_wallets(self.bot_secrets_path)
         if len(bots) <= max(seat_a, seat_b):

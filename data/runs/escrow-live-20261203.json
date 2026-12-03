@@ -1,0 +1,66 @@
+{
+  "schema": "dmh.lobby-escrow-receipt/1",
+  "at": "2026-12-03T02:26:28Z",
+  "network": "base-sepolia",
+  "chain_id": 84532,
+  "table_id": "0x1b57ed2ce83e580f92bd85acd20c18d1747f9611ad662d58cd868d2671a4af5c",
+  "hand_id": "0x475bee0ffe068f8cb51d65930f6dd60770578ebf7ec9ea74f2c797875f3c5c2c",
+  "buy_in": 80,
+  "seats": [
+    {
+      "name": "Marrow (TAG)",
+      "address": "0x7d339bDeEcd442742976400707CD0A178B51cE27",
+      "url": "https://sepolia.basescan.org/address/0x7d339bDeEcd442742976400707CD0A178B51cE27",
+      "payout": 60,
+      "net": -20,
+      "balance_after": 60
+    },
+    {
+      "name": "Vesper (LAG)",
+      "address": "0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
+      "url": "https://sepolia.basescan.org/address/0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
+      "payout": 100,
+      "net": 20,
+      "balance_after": 100
+    }
+  ],
+  "board": [
+    "4s",
+    "6d",
+    "5s",
+    "Td",
+    "8s"
+  ],
+  "actions": [
+    "Marrow (TAG) raises to 20",
+    "Vesper (LAG) calls 10",
+    "Vesper (LAG) checks",
+    "Marrow (TAG) checks",
+    "Vesper (LAG) checks",
+    "Marrow (TAG) checks",
+    "Vesper (LAG) checks",
+    "Marrow (TAG) checks"
+  ],
+  "refill_txs": [],
+  "deposit_txs": [
+    {
+      "seat": "Marrow (TAG)",
+      "address": "0x7d339bDeEcd442742976400707CD0A178B51cE27",
+      "buy_in": 80,
+      "approve_tx": "0x03297ecdcc85e53fe287f4658cc65a58e0e729f17849817573c6201da0a314be",
+      "seat_tx": "0xdd586556798b4c2145e02804c37c87795634b5703353c91f1b5b6f1788968543",
+      "seat_url": "https://sepolia.basescan.org/tx/0xdd586556798b4c2145e02804c37c87795634b5703353c91f1b5b6f1788968543"
+    },
+    {
+      "seat": "Vesper (LAG)",
+      "address": "0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
+      "buy_in": 80,
+      "approve_tx": "0xae4fc492b8a25f102705612461b6735bce35dbc95326410a395710723e6ca4ff",
+      "seat_tx": "0x1ccc1bb02c4aacb1ba7606f594c43d7461a9e049fbc04885b1dcc8a7d03eabbe",
+      "seat_url": "https://sepolia.basescan.org/tx/0x1ccc1bb02c4aacb1ba7606f594c43d7461a9e049fbc04885b1dcc8a7d03eabbe"
+    }
+  ],
+  "settle_tx": "0xf23c5e3efa57d1a9dc7fde2a5197ed68fd301e240662d2683d84d18adcfa1cf8",
+  "settle_url": "https://sepolia.basescan.org/tx/0xf23c5e3efa57d1a9dc7fde2a5197ed68fd301e240662d2683d84d18adcfa1cf8",
+  "zero_sum_verified": true
+}
