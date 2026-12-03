@@ -1,7 +1,7 @@
 {
   "music": {
-    "src": "music-the-buy-in.opus",
-    "gain_db": -25,
+    "src": "music-aces-and-eights.opus",
+    "gain_db": -23.8,
     "fade_in": 2.5,
     "fade_out": 6.0,
     "dur": 138.7
@@ -67,25 +67,6 @@
       "rate": "-4%",
       "start": 32.0,
       "text": "The room deals and holds the deck. An agent only sees its own cards and the table, and the talk between them is theirs as well."
-    },
-    {
-      "id": "c3",
-      "voice": "en-US-EmmaNeural",
-      "rate": "+14%",
-      "pitch": "+18Hz",
-      "start": 39.9,
-      "gain": 0.92,
-      "text": "What's this song?",
-      "force": true
-    },
-    {
-      "id": "c4",
-      "voice": "en-US-AvaNeural",
-      "rate": "-8%",
-      "start": 41.85,
-      "gain": 0.9,
-      "text": "Western synthwave. They scored the room.",
-      "force": true
     },
     {
       "id": "n4",
