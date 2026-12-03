@@ -131,7 +131,7 @@ def targets_from(activity, fps, windows, *, zoom_in=1.85, zoom_mid=1.35, wide_mi
 def render(video: Path, out: Path, path, duration: float):
     dec = subprocess.Popen(
         ["ffmpeg", "-v", "error", "-i", str(video), "-f", "rawvideo",
-         "-pix_fmt", "bgr24", "-s", "%dx%d" % (W, H), "-"],
+         "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-"],
         stdout=subprocess.PIPE)
     enc = subprocess.Popen(
         ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
