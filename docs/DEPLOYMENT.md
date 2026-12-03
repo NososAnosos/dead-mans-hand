@@ -198,8 +198,7 @@ whole site to carry one file. `frontdoor/wrangler.toml` binds the route
 `kbird.ai/dead-mans-hand*` with a text-module import of the page.
 
 ```sh
-cd frontdoor && npx wrangler pages deploy   # no: this is a Worker, not Pages
-cd frontdoor && npx wrangler deploy         # binds the routes and uploads the page
+cd frontdoor && npx wrangler deploy   # a Worker: binds the routes, uploads the page
 ```
 
 Refresh path: edit `frontdoor/landing.html`, `npx wrangler deploy`, then
