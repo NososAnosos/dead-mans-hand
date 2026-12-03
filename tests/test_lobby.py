@@ -183,14 +183,19 @@ def test_mcp_lobby_server_lists_claims_speaks_and_releases(tmp_path):
     room = lobby.rooms[1]
 
     def fake_http(_base, method, path, body=None):
-        from gateway.auth_session import create_demo_session, get_session
+        from gateway.auth_session import create_wallet_session, get_session
         from gateway.session import Reject
+        from gateway.siwe import build_message
 
         if method == "GET" and path == "/lobby.json":
             return lobby.summary()
-        if method == "POST" and path == "/auth/demo?attest=18":
-            sess = create_demo_session()
-            return {"token": sess.token, "address": sess.address, "is_demo": True}
+        if method == "GET" and path.startswith("/auth/siwe-nonce"):
+            address = path.split("address=")[1].split("&")[0]
+            message, nonce = build_message(address, "kbird.ai")
+            return {"message": message, "nonce": nonce}
+        if method == "POST" and path.startswith("/auth/siwe-verify"):
+            sess = create_wallet_session(body["message"], body["signature"])
+            return {"token": sess.token, "address": sess.address, "is_demo": False}
         if method == "POST" and path.startswith("/tables/1/claim"):
             # Mirror the lobby handler's session gate.
             session = get_session(body.get("auth_token"))
@@ -207,7 +212,8 @@ def test_mcp_lobby_server_lists_claims_speaks_and_releases(tmp_path):
             return room.release(body["token"])
         raise AssertionError((method, path))
 
-    server = build_lobby_server("http://127.0.0.1:8479", http_call=fake_http)
+    server = build_lobby_server("http://127.0.0.1:8479", http_call=fake_http,
+                                key_file=tmp_path / "agent-key")
 
     async def exercise():
         def parse(res):

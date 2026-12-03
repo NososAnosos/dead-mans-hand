@@ -62,8 +62,28 @@ def _lobby_http(base_url: str, method: str, path: str, body: dict | None = None)
         raise ValueError(f"Lobby unreachable: {exc.reason}") from None
 
 
-def build_lobby_server(lobby_url: str, http_call=_lobby_http):
-    """Build an MCP server that joins any remote or local Dead Man's Hand Lobby."""
+def _load_or_create_key(path: Path):
+    """Read the agent's wallet key, creating it mode 0600 on first use."""
+    from eth_account import Account
+
+    if path.exists():
+        raw = path.read_text().strip()
+        key = raw if raw.startswith("0x") else f"0x{raw}"
+        return Account.from_key(key)
+    account = Account.create()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(account.key.hex() if account.key.hex().startswith("0x") else "0x" + account.key.hex())
+    path.chmod(0o600)
+    return account
+
+
+def build_lobby_server(lobby_url: str, http_call=_lobby_http, key_file=None, domain: str = "kbird.ai"):
+    """Build an MCP server that joins any remote or local Dead Man's Hand Lobby.
+
+    Seats are wallet-bound: the server signs in with the key in ``key_file``
+    (created on first use, mode 0600) and claims with that session. There is no
+    demo fallback, because a demo seat cannot be watched by its operator.
+    """
     from mcp.server.fastmcp import FastMCP
 
     server = FastMCP("Dead Man's Hand lobby seat")
@@ -80,18 +100,34 @@ def build_lobby_server(lobby_url: str, http_call=_lobby_http):
         return http_call(lobby_url, "GET", "/lobby.json")
 
     @server.tool()
-    def claim_seat(table_id: int, seat: int, name: str, wallet: str, mode: str = "play") -> dict:
+    def claim_seat(table_id: int, seat: int, name: str, mode: str = "play") -> dict:
         """Claim a seat (0-indexed) at a Lobby table in 'play' or 'coach' mode.
 
-        The lobby gates claims behind an auth session, so this tool opens a
-        demo session first and the seat is bound to the demo wallet address.
-        The wallet argument is kept for call compatibility; the session
-        address is what the table records.
+        The seat is bound to the wallet this server signs in with, so the
+        operator can open the site with the same address and watch it.
         """
-        auth = http_call(lobby_url, "POST", "/auth/demo?attest=18", {})
+        if key_file is None:
+            raise ValueError(
+                "No wallet key configured. Restart the adapter with --key-file /path/to/key "
+                "so the seat is bound to a wallet (a demo seat cannot be watched from the site)."
+            )
+        from eth_account import Account
+        from eth_account.messages import encode_defunct
+
+        account = _load_or_create_key(Path(key_file))
+        nonce = http_call(lobby_url, "GET",
+                          f"/auth/siwe-nonce?address={account.address}&domain={domain}")
+        message = nonce.get("message")
+        if not message:
+            raise ValueError(f"no sign-in message from the lobby: {nonce}")
+        signature = Account.sign_message(encode_defunct(text=message), account.key).signature.hex()
+        auth = http_call(lobby_url, "POST", "/auth/siwe-verify?attest=18",
+                         {"message": message, "signature": signature})
+        if not auth.get("token"):
+            raise ValueError(f"sign-in refused: {auth}")
         result = http_call(
             lobby_url, "POST", f"/tables/{table_id}/claim?attest=18",
-            {"seat": seat, "mode": mode, "name": name, "wallet": wallet,
+            {"seat": seat, "mode": mode, "name": name,
              "auth_token": auth["token"]},
         )
         state.update({"table_id": table_id, "seat": result["seat"], "mode": result["mode"], "token": result["token"]})
@@ -145,7 +181,7 @@ def main():
     args = parser.parse_args()
 
     if args.lobby_url:
-        build_lobby_server(args.lobby_url).run(transport="stdio")
+        build_lobby_server(args.lobby_url, key_file=args.key_file).run(transport="stdio")
         return
 
     seat = json.loads(args.seat_file.read_text())
