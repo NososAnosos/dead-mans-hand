@@ -51,12 +51,25 @@ class TableBank:
 
     @classmethod
     def from_deployment(cls, env_path: Path | None = None, deployment_path: Path | None = None, **limits):
-        from escrow.live import DEPLOYMENT_FILE, connect_house, load_deployment
+        from escrow.live import DEPLOYMENT_FILE, connect_house
         from scripts import DEFAULT_ENV
 
         chain, house = connect_house(Path(env_path) if env_path else DEFAULT_ENV)
-        chips, escrow, _ = load_deployment(chain, Path(deployment_path) if deployment_path else DEPLOYMENT_FILE)
         chain.assert_chain()
+        path = Path(deployment_path) if deployment_path else DEPLOYMENT_FILE
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if record.get("chain_id") != chain.expected_chain_id:
+            raise BankError(f"{path.name} is for chain {record.get('chain_id')}, not {chain.expected_chain_id}")
+        contracts = {}
+        for name in ("DeadMansHandChips", "TableEscrow"):
+            address = Web3.to_checksum_address(record["contracts"][name]["address"])
+            if not chain.w3.eth.get_code(address):
+                raise BankError(f"no contract code at {name} {address}")
+            # ABIs come from the committed JSON, not a solc compile: a small host
+            # should not have to run the compiler just to talk to two contracts.
+            abi = json.loads((path.parent / "abi" / f"{name}.json").read_text(encoding="utf-8"))["abi"]
+            contracts[name] = chain.w3.eth.contract(address=address, abi=abi)
+        chips, escrow = contracts["DeadMansHandChips"], contracts["TableEscrow"]
         if escrow.functions.settler().call() != house:
             raise BankError("the house key is not this escrow's settler; refusing to start an escrow lobby")
         return cls(chain, chips, escrow, house, **limits)
