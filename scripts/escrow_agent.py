@@ -6,19 +6,23 @@ agent's side:
   1. load (or create) a wallet key kept in a 0600 file, never printed;
   2. sign in with EIP-4361 (SIWE) against the lobby;
   3. find an escrow table with a free seat, or open one;
-  4. buy in: approve the escrow and call TableEscrow.seat(table_id, amount)
+  4. ask the table to pay the first gas (POST /gas: the house sends 0.002 ETH
+     to a wallet that has none, capped per wallet, per day and by reserve);
+  5. buy in: approve the escrow and call TableEscrow.seat(table_id, amount)
      from the agent's own wallet (Base Sepolia, testnet chips only);
-  5. claim the seat (the lobby reads the buy-in back from the chain);
-  6. play with a simple policy, one decision at a time;
-  7. leave: release the seat and watch the stack come back to the wallet,
+  6. claim the seat (the lobby reads the buy-in back from the chain);
+  7. play with a simple policy, one decision at a time;
+  8. leave: release the seat and watch the stack come back to the wallet,
      or --crash-after-hands to drop off without releasing, which the lobby
      treats as a disconnect and pays out after the claim goes idle.
 
     python -m scripts.escrow_agent --base-url http://127.0.0.1:8591 \
         --key-file ~/.agent-wallet --buy-in 100 --hands 3
 
-The wallet needs a little Base Sepolia ETH for gas. Chips come from the
-faucet (the script calls register() the first time). No key is ever printed.
+A wallet with no Base Sepolia ETH is funded by the table itself, so an agent
+needs no operator and no faucet click-through; --no-gas-from-table skips that
+and requires the wallet to already hold gas. Chips come from the chip faucet
+(the script calls register() the first time). No key is ever printed.
 """
 
 from __future__ import annotations
@@ -34,6 +38,21 @@ from web3 import Web3
 from scripts.agent_join import AgentError, act_once, call, load_key, sign_in
 
 DEFAULT_RPC = "https://sepolia.base.org"
+GAS_FLOOR_WEI = 5 * 10 ** 14   # 0.0005 ETH: below this the wallet cannot pay for register()
+
+
+def request_gas(base_url, address):
+    """Ask the table to pay this wallet's first gas: house pays gas, the agent still registers."""
+    try:
+        out = call(base_url, "POST", "/gas?attest=18", {"address": address})
+    except AgentError as err:
+        print(f"gas faucet: {err}; continuing with whatever gas this wallet holds")
+        return None
+    if out.get("funded"):
+        print(f"table paid 0.002 Base Sepolia ETH for gas: {out.get('tx')}")
+    else:
+        print(f"gas faucet: {out.get('note')}")
+    return out
 
 
 def connect(info, rpc_url, deployment):
@@ -98,6 +117,8 @@ def main(argv=None):
     parser.add_argument("--buy-in", type=int, default=100)
     parser.add_argument("--start", action="store_true", help="start the table once two seats are held")
     parser.add_argument("--hands", type=int, default=3, help="hands to play before leaving")
+    parser.add_argument("--no-gas-from-table", action="store_true",
+                        help="do not ask the lobby for gas; this wallet must already hold Base Sepolia ETH")
     parser.add_argument("--crash-after-hands", action="store_true",
                         help="exit without releasing the seat: a disconnect the lobby must pay out")
     parser.add_argument("--seconds", type=float, default=240.0, help="wall clock budget for play")
@@ -128,6 +149,8 @@ def main(argv=None):
     low, high = int(info["min_buy_in"]), int(info["max_buy_in"])
     if not low <= args.buy_in <= high:
         raise AgentError(f"this table takes {low} to {high} chips; --buy-in {args.buy_in} is outside that range")
+    if not args.no_gas_from_table:
+        request_gas(args.base_url, account.address)
     wallet = buy_in(chain, chips, escrow, account.key.hex(), info["table_id"], args.buy_in)
 
     claim = call(args.base_url, "POST", f"/tables/{table_id}/claim?attest=18",

@@ -325,6 +325,42 @@ def test_a_finished_table_is_closed_in_the_journal_once_it_is_empty(env):
     assert env.room.table_bytes not in env.lobby.journal.unclosed()
 
 
+def test_the_table_pays_a_fresh_agents_gas_so_it_can_buy_in_alone(env):
+    """A wallet with no ETH and no chips: the table funds its gas, it registers, it seats."""
+    agent = env.chain.add_signer(Web3.to_hex(Account.create().key))
+    assert env.bank.chain.balance(agent) == 0
+    out = env.lobby.gas_faucet(agent)
+    assert out["funded"] is True and out["wei"] == env.lobby.GAS_TARGET_WEI
+    assert env.bank.chain.balance(agent) == env.lobby.GAS_TARGET_WEI
+    env.chain.transact("register", env.chips, "register", sender=agent)
+    env.buy_in(agent, 100)
+    assert env.room.claim(0, "play", "Agent", agent)["seat"] == 0
+    audit = [a for a in env.lobby.audit_log if a["kind"] == "gas-faucet"]
+    assert audit and audit[-1]["wallet"] == agent
+    assert (env.lobby.state_dir / "gas-faucet.json").exists()
+
+
+def test_the_gas_faucet_pays_once_per_wallet_and_stops_at_its_daily_cap(env):
+    lobby = env.lobby
+    first = env.chain.add_signer(Web3.to_hex(Account.create().key))
+    assert lobby.gas_faucet(first)["funded"] is True
+    assert lobby.gas_faucet(first)["funded"] is False          # it already has gas
+    env.chain.send_gas("drain", sender=first, to=env.house,
+                       wei=lobby.GAS_TARGET_WEI - lobby.GAS_FLOOR_WEI + 1)
+    with pytest.raises(Reject) as err:                          # spent it: wait out the cooldown
+        lobby.gas_faucet(first)
+    assert err.value.status == 429 and "got gas from the table" in str(err.value)
+    lobby.GAS_DAILY_CAP_WEI = 0
+    second = env.chain.add_signer(Web3.to_hex(Account.create().key))
+    with pytest.raises(Reject) as err:
+        lobby.gas_faucet(second)
+    assert err.value.status == 429 and "spent for today" in str(err.value)
+    for bad in ("0x1234", 7, lobby.bank.settler):
+        with pytest.raises(Reject) as err:
+            lobby.gas_faucet(bad)
+        assert err.value.status == 400
+
+
 def test_a_buy_in_below_the_table_minimum_is_refused(env):
     wallet = env.wallet()
     env.buy_in(wallet, 5)                                 # under the 20-chip floor

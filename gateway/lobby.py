@@ -1000,6 +1000,79 @@ class Lobby:
         self.audit(table_id, "table-opened", seats=seats, bots=bots, escrow=escrow)
         return table_id
 
+    # -- gas faucet ------------------------------------------------------------
+
+    GAS_TARGET_WEI = 2 * 10 ** 15      # 0.002 ETH: the grant scripts/fund_wallet.py makes
+    GAS_FLOOR_WEI = 5 * 10 ** 14       # 0.0005 ETH: below this a wallet cannot pay for register()
+    GAS_DAILY_CAP_WEI = 6 * 10 ** 15   # 0.006 ETH a day in total, three grants
+    GAS_RESERVE_WEI = 4 * 10 ** 15     # never spend the house below 0.004 ETH
+    GAS_COOLDOWN_SECONDS = 6 * 3600
+
+    def gas_faucet(self, address, *, now=None):
+        """Send a wallet its first Base Sepolia gas, so an agent can buy in unaided.
+
+        A fresh agent wallet cannot clear Google's faucet and its operator will not
+        bridge ETH for a demo, so the table pays the 0.002 ETH itself - the same
+        grant scripts/fund_wallet.py makes by hand, with the same contract rule: the
+        house pays gas, the wallet calls register() itself for chips. Capped three
+        ways: only a wallet under the floor, once every six hours per wallet, and
+        0.006 ETH a day in total above a 0.004 ETH house reserve.
+        """
+        if self.bank is None:
+            raise Reject(503, "this lobby has no escrow bank, so there is no gas to give")
+        if not isinstance(address, str) or len(address) != 42 or not address.startswith("0x"):
+            raise Reject(400, "address must be a 0x test-wallet address")
+        try:
+            target = self.bank.chain.w3.to_checksum_address(address)
+        except ValueError:
+            raise Reject(400, "address must be a 0x test-wallet address") from None
+        if target.lower() == self.bank.settler.lower():
+            raise Reject(400, "the house does not fund itself")
+        chain = self.bank.chain
+        balance = chain.balance(target)
+        if balance >= self.GAS_FLOOR_WEI:
+            return {"funded": False, "balance_wei": balance,
+                    "note": "this wallet already has gas; it only needs chips, which the buy-in registers"}
+        now = time.time() if now is None else now
+        book = self._gas_book()
+        recent = [e for e in book["sent"]
+                  if e["address"].lower() == target.lower() and now - e["at"] < self.GAS_COOLDOWN_SECONDS]
+        if recent:
+            wait = int(self.GAS_COOLDOWN_SECONDS - (now - recent[-1]["at"]))
+            raise Reject(429, f"this wallet got gas from the table {int(now - recent[-1]['at'])}s ago; "
+                              f"try again in {wait}s, or spend the gas it already has")
+        spent = sum(e["wei"] for e in book["sent"] if now - e["at"] < 86400)
+        if spent + self.GAS_TARGET_WEI > self.GAS_DAILY_CAP_WEI:
+            raise Reject(429, "the table's gas faucet is spent for today; use Google's Ethereum Sepolia "
+                              "faucet and bridge it to Base Sepolia, or ask the operator")
+        if chain.balance(self.bank.settler) < self.GAS_TARGET_WEI + self.GAS_RESERVE_WEI:
+            raise Reject(503, "the house is low on gas; ask the operator to top it up")
+        record = chain.send_gas("gas: house -> visitor", sender=self.bank.settler,
+                                to=target, wei=self.GAS_TARGET_WEI)
+        book["sent"].append({"address": target, "at": now, "wei": self.GAS_TARGET_WEI,
+                             "tx": record.hash or ""})
+        book["sent"] = book["sent"][-500:]
+        self._gas_book_save(book)
+        self.audit(0, "gas-faucet", wallet=target, wei=self.GAS_TARGET_WEI, tx=record.hash or "")
+        return {"funded": True, "wei": self.GAS_TARGET_WEI, "tx": record.url or record.hash,
+                "balance_wei": chain.balance(target),
+                "note": "gas sent; the buy-in button registers this wallet for 100 chips"}
+
+    def _gas_book(self):
+        try:
+            book = json.loads((self.state_dir / "gas-faucet.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"sent": []}
+        if not isinstance(book, dict) or not isinstance(book.get("sent"), list):
+            return {"sent": []}
+        return book
+
+    def _gas_book_save(self, book):
+        path = self.state_dir / "gas-faucet.json"
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(book, indent=1), encoding="utf-8")
+        tmp.replace(path)
+
     def sweep_escrow(self, *, grace=30.0, now=None):
         """Pay back any journaled escrow table that nobody is running.
 
@@ -1344,6 +1417,8 @@ def lobby_handler(lobby):
                         raise Reject(401, "that link is used up or expired; ask the agent for a new one")
                     return self.reply(200, {"token": sess.token, "address": sess.address,
                                             "is_demo": False})
+                if path == "/gas":
+                    return self.reply(200, lobby.gas_faucet(body.get("address")))
                 if path == "/tables":
                     seats = body.get("seats")
                     if seats is not None and (type(seats) is not int or not 2 <= seats <= 6):

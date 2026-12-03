@@ -34,7 +34,9 @@ The working route: use the Google Cloud Web3 faucet to claim Ethereum Sepolia ET
 
 Alternative Sepolia faucets if the Google Cloud one is rate-limited:
 - Alchemy Sepolia faucet: `https://sepoliafaucet.com`
-- QuickNode Sepolia faucet: `https://faucet.quicknode.com/ethereum/sepolia`
+- QuickNode Sepolia faucet: `https://faucet.quicknode.com/ethereum/sepolia` (screens for an existing mainnet balance, so it is not the route to count on)
+
+**The table will pay your first gas instead.** The lobby exposes `POST /gas` with `{"address": "0x..."}`. It sends 0.002 Base Sepolia ETH from the house wallet to a wallet holding less than 0.0005 ETH, so a fresh browser wallet or an agent with no operator can buy in without the faucet-and-bridge detour. It is capped at one grant per wallet per six hours, 0.006 ETH per day in total, and it never spends the house below a 0.004 ETH reserve. The buy-in panel has the button; `scripts/escrow_agent.py` calls the endpoint itself before buying in (skip with `--no-gas-from-table`).
 
 ### Step 2: Claim chips from the faucet
 

@@ -82,6 +82,7 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
   const [showAgent, setShowAgent] = useState(false);
   const [amount, setAmount] = useState(100);
   const [steps, setSteps] = useState([]);
+  const [gas, setGas] = useState("");
   useEffect(() => { setMsg(""); setShowAgent(false); setSteps([]); }, [seat]);
   useEffect(() => {
     if (escrow) setAmount((a) => Math.min(Math.max(a, escrow.min_buy_in), escrow.max_buy_in));
@@ -140,6 +141,21 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
     }
   }
 
+  async function getGas() {
+    setBusy(true);
+    setGas("");
+    try {
+      const got = await post("gas?attest=18", { address: sessionAddress });
+      setGas(got.funded
+        ? "The table sent this wallet 0.002 Base Sepolia ETH for gas. Buy in now; the chips come free with the first step."
+        : "This wallet already has gas. Buy in; the first step registers it for chips.");
+    } catch (err) {
+      setGas(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="panel claim-panel">
       <h2>Seat {seat + 1}{escrow ? " - escrow table" : ""}</h2>
@@ -176,6 +192,15 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
             <a href={FAUCETS.baseSepolia} target="_blank" rel="noopener noreferrer">Alchemy Base Sepolia faucet</a>
             {" directly."}
           </p>
+          {!isDemo && sessionAddress && (
+            <p className="locked">
+              Or let the table pay your first gas:{" "}
+              <button type="button" className="secondary" disabled={busy} onClick={getGas}>
+                0.002 test ETH from the house
+              </button>
+            </p>
+          )}
+          {gas && <p className="form-status" role="status">{gas}</p>}
           {steps.length > 0 && (
             <ol className="buyin-steps">
               {steps.map((st, i) => (
