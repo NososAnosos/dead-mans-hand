@@ -13,7 +13,7 @@ and (with --record) the durable hand-by-hand record.
     python -m scripts.demo_spectrum_table --hands 20 --seconds 25 \
         --run-dir data/demo/$(date -u +%Y%m%dT%H%M%SZ)
 
-Add --local to drive every seat from the on-box Ollama model (qwen3:8b) instead
+Add --local to drive every seat from the on-box Ollama model (qwen3:4b-instruct) instead
 (a 20-second smoke test that costs no quota).
 """
 
@@ -77,7 +77,7 @@ def main():
         roster = [(r["name"], r["model"], int(r["port"]), int(r.get("persona", i)))
                   for i, r in enumerate(json.loads(args.roster.read_text()))]
     if args.local:
-        roster = [(name, "qwen3:8b", 11434, idx) for name, _m, _p, idx in roster]
+        roster = [(name, "qwen3:4b-instruct-2507-q4_K_M", 11434, idx) for name, _m, _p, idx in roster]
 
     names = [name for name, _m, _p, _i in roster]
     seats = len(roster)

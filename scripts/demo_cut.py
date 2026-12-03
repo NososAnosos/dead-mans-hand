@@ -121,6 +121,8 @@ def main():
     parser.add_argument("--max", type=float, default=175.0, help="target length in seconds")
     parser.add_argument("--out", default="demo-cut.mp4")
     parser.add_argument("--no-title", action="store_true")
+    parser.add_argument("--only-flops", action="store_true",
+                        help="skip hands that ended before a flop (walks and preflop folds)")
     parser.add_argument("--opener", type=Path,
                         help="a short recording to use as the opening instead of the first six seconds")
     args = parser.parse_args()
@@ -138,6 +140,10 @@ def main():
                   "  ·  ".join(f"{r['name']}" for r in roster[3:])],
     }
 
+    if args.only_flops:
+        with_flops = [h for h in hands if h.get("board")]
+        if with_flops:
+            hands = with_flops
     opener_seconds = 6.0
     if args.opener:
         probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
