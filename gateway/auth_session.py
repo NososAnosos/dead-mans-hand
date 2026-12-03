@@ -87,6 +87,14 @@ class AuthSession:
 
 _store: dict[str, AuthSession] = {}
 
+# Handoff codes: a short, single-use ticket an agent can hand its operator so
+# the operator opens the page already signed in as the agent's wallet. A code
+# only ever mints a session for the wallet that asked for it, so it cannot be
+# used to take over anyone else's seat.
+_handoffs: dict[str, dict] = {}
+_HANDOFF_TTL = 600.0          # ten minutes to follow the link
+_HANDOFF_MAX = 200            # keep the store bounded
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -137,6 +145,37 @@ def get_session(token: str) -> AuthSession | None:
     return session
 
 
+def create_handoff(address: str) -> tuple[str, float]:
+    """Mint a single-use code that opens the page signed in as *address*.
+
+    Returns (code, seconds_until_expiry). The code is not a credential for the
+    agent's own seat token: it only grants a page session for the same wallet,
+    which is exactly what the wallet holder already has.
+    """
+    now = time.time()
+    for code in [c for c, h in _handoffs.items() if h["expires_at"] <= now]:
+        _handoffs.pop(code, None)
+    while len(_handoffs) >= _HANDOFF_MAX:
+        _handoffs.pop(next(iter(_handoffs)))
+    code = secrets.token_urlsafe(24)
+    _handoffs[code] = {"address": address, "expires_at": now + _HANDOFF_TTL, "used": False}
+    return code, _HANDOFF_TTL
+
+
+def redeem_handoff(code: str) -> AuthSession | None:
+    """Exchange a handoff code for a 24-hour session bound to its wallet."""
+    entry = _handoffs.get(code) if isinstance(code, str) else None
+    if entry is None or entry["used"] or entry["expires_at"] <= time.time():
+        return None
+    entry["used"] = True
+    token = secrets.token_urlsafe(32)
+    session = AuthSession(token=token, address=entry["address"], is_demo=False,
+                          expires_at=time.time() + _WALLET_TTL)
+    _store[token] = session
+    return session
+
+
 def _clear_all() -> None:
-    """Remove all sessions.  For test isolation only."""
+    """Remove all sessions and handoffs.  For test isolation only."""
     _store.clear()
+    _handoffs.clear()

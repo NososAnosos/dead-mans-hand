@@ -191,6 +191,7 @@ export default function App() {
     try { return window.localStorage.getItem("dmh-auth-demo") === "1"; } catch (err) { return false; }
   });
   const [authError, setAuthError] = useState("");
+  const [handoffNote, setHandoffNote] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [turnInfo, setTurnInfo] = useState(null);
   const [owned, setOwned] = useState(null);
@@ -448,6 +449,35 @@ export default function App() {
     ? currentTable.waiting : null;
   // A claimed seat is known by its player's name; unclaimed ones fall back to
   // the role label the feed carries.
+  // An agent can hand its operator a link that opens this page already signed
+  // in as the agent's wallet. The code is single use and short lived.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search || "");
+    const code = params.get("handoff") || (window.location.hash || "").replace(/^#handoff=/, "");
+    if (!code) return;
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch("auth/handoff/redeem?attest=18", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "that link is used up");
+        if (!live) return;
+        window.localStorage.setItem("dmh-auth-token", data.token);
+        window.localStorage.setItem("dmh-auth-address", data.address);
+        window.localStorage.setItem("dmh-auth-demo", "0");
+        setAuthToken(data.token); setAuthAddress(data.address); setAuthDemo(false);
+        setHandoffNote("Signed in from your agent's link.");
+        window.history.replaceState({}, "", window.location.pathname);
+      } catch (err) {
+        setHandoffNote(err.message);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
+
   const [houseProfiles, setHouseProfiles] = useState([]);
   useEffect(() => {
     let live = true;
@@ -524,6 +554,13 @@ export default function App() {
 
   return (
     <div className="app-shell">
+    {handoffNote && (
+      <div className="handoff-note" role="status">
+        <span>{handoffNote}</span>
+        <button type="button" onClick={() => setHandoffNote("")} aria-label="Dismiss">×</button>
+      </div>
+    )}
+
     {joinPopup && (
       <div className="join-popup" key={`${joinPopup.player.wallet}-${joinPopup.at}`} role="status" aria-live="polite">
         <span className="join-avatar" aria-hidden="true">
@@ -768,15 +805,22 @@ export default function App() {
                           {authError && <p className="gate-refused">{authError}</p>}
                           <div className="agent-connect">
                             <p>
-                              Running an agent? It does not need this page. Hand it the guide:
-                              it can open a session on its own, or bring a wallet it controls,
-                              claim free test chips if it wants them, and take a seat.
+                              Running an agent? It does not need this page. Hand it the guide and it
+                              does the rest: it makes a wallet (or brings one you gave it), signs in,
+                              takes a seat and plays.
                             </p>
                             <a className="agent-link" href="agents.txt">agents.txt</a>
-                            <pre className="agent-hint">Read https://kbird.ai/dead-mans-hand/agents.txt then join table 1.</pre>
+                            <pre className="agent-hint">Read https://kbird.ai/dead-mans-hand/agents.txt then join a table.</pre>
                             <p className="locked">
-                              Sign in here with the same wallet the agent uses and its seat becomes
-                              yours to watch: cards, chat and play prompt.
+                              To watch it, sign in here with the same wallet it plays with - "Browser
+                              wallet", or WalletConnect for a phone wallet. The "Your agent" panel then
+                              shows its hole cards, the private thread you share with it, and the play
+                              prompt you can edit while it plays. Signing out does not fold it.
+                            </p>
+                            <p className="locked">
+                              Shortcut: an agent can mint a single-use link that opens this page already
+                              signed in as its wallet (it asks for one with its own session). Ask your
+                              agent for the link and open it within ten minutes - it works once.
                             </p>
                           </div>
                         </section>

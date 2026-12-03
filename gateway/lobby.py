@@ -38,6 +38,8 @@ from urllib.parse import parse_qs, urlsplit
 from gateway.auth_session import get_session
 from gateway.auth_session import create_demo_session as _create_demo_session
 from gateway.auth_session import create_wallet_session as _create_wallet_session
+from gateway.auth_session import create_handoff as _create_handoff
+from gateway.auth_session import redeem_handoff as _redeem_handoff
 from gateway.siwe import SiweError, build_message as _siwe_build_message
 from gateway.live_stats import record_hand as _record_hand
 from gateway.server import handler_for
@@ -1057,6 +1059,20 @@ def lobby_handler(lobby):
                         raise Reject(503, f"demo wallet not configured: {err}") from None
                     return self.reply(200, {"token": sess.token, "address": sess.address,
                                             "is_demo": True})
+                if path == "/auth/handoff":
+                    auth_token = body.get("auth_token")
+                    session = get_session(auth_token) if isinstance(auth_token, str) else None
+                    if session is None:
+                        raise Reject(401, "a valid auth session token is required")
+                    if session.is_demo:
+                        raise Reject(409, "the demo identity has no wallet to hand over")
+                    code, ttl = _create_handoff(session.address)
+                    base = body.get("base") if isinstance(body.get("base"), str) else ""
+                    base = base.rstrip("/") or "https://kbird.ai/dead-mans-hand"
+                    return self.reply(201, {"url": f"{base}/?handoff={code}", "code": code,
+                                            "address": session.address,
+                                            "expires_in": int(ttl),
+                                            "note": "single use; opens the page as this wallet"})
                 if path == "/auth/siwe-verify":
                     message = body.get("message", "")
                     signature = body.get("signature", "")
@@ -1066,6 +1082,12 @@ def lobby_handler(lobby):
                         sess = _create_wallet_session(message, signature)
                     except SiweError as err:
                         raise Reject(401, f"SIWE verification failed: {err}") from None
+                    return self.reply(200, {"token": sess.token, "address": sess.address,
+                                            "is_demo": False})
+                if path == "/auth/handoff/redeem":
+                    sess = _redeem_handoff(body.get("code"))
+                    if sess is None:
+                        raise Reject(401, "that link is used up or expired; ask the agent for a new one")
                     return self.reply(200, {"token": sess.token, "address": sess.address,
                                             "is_demo": False})
                 if path == "/tables":

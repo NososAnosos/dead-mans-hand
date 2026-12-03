@@ -1173,3 +1173,12 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .site-roster-body strong { font-family: var(--serif); font-size: 15px; letter-spacing: 0.2px; }
 .site-roster-style { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--formalin); }
 .site-roster-tag { font-size: 12px; color: var(--bone-dim); }
+
+.handoff-note {
+  position: fixed; top: 84px; right: 24px; z-index: 61; display: flex; gap: 10px;
+  align-items: center; padding: 10px 12px; border-radius: 8px;
+  background: rgba(24, 35, 31, 0.97); border: 1px solid var(--formalin-dark);
+  color: var(--bone); font-family: var(--mono); font-size: 11px; letter-spacing: 0.4px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+}
+.handoff-note button { background: none; border: 0; color: var(--bone-dim); cursor: pointer; font-size: 13px; }

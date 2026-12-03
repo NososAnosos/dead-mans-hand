@@ -184,3 +184,16 @@ class TestAllowedDomains:
         assert resolve_domain("127.0.0.1") == DOMAIN
         assert resolve_domain(None) == DOMAIN
         assert ALLOWED_DOMAINS == {"deadmanshand.pages.dev", "kbird.ai", "www.kbird.ai"}
+
+
+def test_handoff_code_is_single_use_and_short_lived():
+    from gateway.auth_session import create_handoff, redeem_handoff, _clear_all
+
+    _clear_all()
+    address = "0xB3824433Ac17f2DC9D8157225b37906D7580F8EF"
+    code, ttl = create_handoff(address)
+    assert ttl <= 600
+    session = redeem_handoff(code)
+    assert session is not None and session.address == address and not session.is_demo
+    assert redeem_handoff(code) is None          # single use
+    assert redeem_handoff("not-a-code") is None
