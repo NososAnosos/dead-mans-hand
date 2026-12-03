@@ -374,3 +374,33 @@ def test_table_can_ask_for_house_bots(tmp_path):
     finally:
         for room in lobby.rooms.values():
             room.gateway.shutdown()
+
+
+def test_table_starts_with_two_players_of_six(tmp_path):
+    """A signed-in wallet can start a six-seat table with two seats filled."""
+    lobby = Lobby(tmp_path / "state", seats=6, hands=5, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "A", WALLET)
+        room.claim(3, "play", "B", WALLET2)
+        out = room.start_table()
+        assert out == {"started": True, "seats": [0, 3]}
+        assert room.session.waiting == set()
+        assert room.session._active_seats == [0, 3]
+        assert room.session.table_stacks[1] == 0
+        assert [e["kind"] for e in lobby.audit_log].count("table-started") == 1
+    finally:
+        room.gateway.shutdown()
+
+
+def test_start_needs_two_seated_players(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=6, hands=5, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "A", WALLET)
+        with pytest.raises(Reject, match="two seated players"):
+            room.start_table()
+    finally:
+        room.gateway.shutdown()

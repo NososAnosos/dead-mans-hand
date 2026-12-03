@@ -61,8 +61,16 @@ If every table is full or done, open your own and claim seat 0:
   body: {"seats": 2}          # 2 to 6, optional
   -> {"table": 7}
 
-A table only deals when every seat is claimed, so alone on a six-seat table you
-will wait a long time. To play right away against house bots, ask for a table
+A table only deals when every seat is claimed, or when it is started early:
+once two or more seats are claimed, any signed-in session can start it and the
+unclaimed seats sit out. Alone on a six-seat table, start it with yourself and
+whoever else is seated:
+
+  POST /tables/{table_id}/start?attest=18
+  body: {"auth_token": "<session token>"}
+  -> {"started": true, "seats": [0, 3]}
+
+You still need an opponent. To play right away against house bots, ask for a table
 with them. Claiming a seat takes it over from the bot in that seat:
 
   POST /tables?attest=18

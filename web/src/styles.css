@@ -999,3 +999,11 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   color: var(--bone);
   word-break: break-all;
 }
+
+/* start-the-table chip: the one action worth spotting in the switcher */
+.table-chip.go {
+  border-color: var(--amber);
+  color: var(--amber);
+  font-weight: 700;
+}
+.table-chip.go:hover { background: rgba(221, 166, 64, 0.14); }

@@ -97,6 +97,7 @@ class Room:
                     "chips": w.get("chips", 100),
                 }
         self.claims = {}          # seat -> {mode, name, wallet, token_hash, at}
+        self.started = False      # True once the table deals, by claims or bots
         self.spectator_chat = []  # isolated: never reaches the session
         self.spec_seq = 0
         self.bots = bots
@@ -264,6 +265,16 @@ class Room:
         new_table = self.lobby.spawn_table() if full else None
         return {"token": token, "seat": seat, "mode": mode,
                 "table_full": full, "new_table": new_table}
+
+    def start_table(self):
+        """Start the table with whoever is seated, two players or more."""
+        seats = sorted(self.claims)
+        if len(seats) < 2:
+            raise Reject(400, "at least two seated players are needed to start")
+        self.session.start_with(seats)
+        self.started = True
+        self.lobby.audit(self.id, "table-started", seats=seats)
+        return {"started": True, "seats": seats}
 
     def claim_for_token(self, token):
         if not isinstance(token, str):
@@ -466,12 +477,15 @@ class Room:
             done = self.session.done
             hands = len(self.session.records)
             current = self.session.hand_id
-            waiting = len(self.session.waiting)
-        return {"id": self.id, "seats": self.seats, "done": done,
+        # A seat counts as connected when a player (or a house bot) holds it;
+        # unclaimed seats stay on offer until the table is started.
+        occupied = set(self.claims)
+        if self.bots:
+            occupied |= set(range(self.seats))
+        connected = len(occupied)
+        return {"id": self.id, "seats": self.seats, "done": done, "started": self.started,
                 "hands_done": hands, "current_hand": current,
-                # Seats that have not connected yet: the deal holds until this
-                # reaches zero, which is what an empty table looks like.
-                "waiting": waiting, "connected": self.seats - waiting,
+                "waiting": self.seats - connected, "connected": connected,
                 "roles": self.roles,
                 "names": self.names,
                 "bot_wallets": self.bot_wallets,
@@ -838,6 +852,12 @@ def lobby_handler(lobby):
                             session=session,
                         ))
                     token = body.get("token")
+                    if route == "start":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        return self.reply(200, room.start_table())
                     if route == "release":
                         return self.reply(200, room.release(token))
                     if route == "action":

@@ -210,6 +210,29 @@ class Session:
         while not self.waiting and not self.done and now >= self.deadline:
             self._release(self.deadline)
 
+    def start_with(self, seats):
+        """Deal now for the given table seats, leaving the rest sitting out.
+
+        Unclaimed seats get no chips, which is how the tournament deal already
+        keeps absent players out of every later hand.
+        """
+        with self.lock:
+            seats = sorted({s for s in seats if isinstance(s, int) and 0 <= s < self.total_seats})
+            if len(seats) < 2:
+                raise Reject(400, "a table needs at least two seated players to start")
+            if self.records:
+                raise Reject(409, "the table has already started")
+            if not self.tournament:
+                raise Reject(409, "a short-handed start needs tournament mode")
+            for seat in range(self.total_seats):
+                if seat not in seats:
+                    self.table_stacks[seat] = 0
+            self.history = []
+            self.hand_id = 0
+            self.waiting.clear()
+            self.done = False
+            self._deal(self.table_stacks, self.clock())
+
     def mark_present(self, seat):
         """A claimed seat counts as connected, so it stops holding the deal.
 

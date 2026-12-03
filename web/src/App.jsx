@@ -375,7 +375,9 @@ export default function App() {
   // last one sits down. The lobby directory is polled every few seconds.
   const waitingCount = currentTable && typeof currentTable.waiting === "number"
     ? currentTable.waiting : null;
-  const seatsOpen = waitingCount > 0 ? { waiting: waitingCount, seats: currentTable.seats } : null;
+  const seatsOpen = currentTable && !currentTable.started && waitingCount > 0
+    ? { waiting: waitingCount, seats: currentTable.seats, connected: currentTable.connected }
+    : null;
   const cfg = selected !== null ? feed.seatConfigs[selected] || {} : null;
   const pot = state
     ? state.settled
@@ -433,6 +435,18 @@ export default function App() {
                     if (data.table) setTableId(data.table);
                   } catch (err) { /* lobby poll will surface it */ }
                 }}>+ New</button>
+                {authToken && currentTable && !currentTable.started
+                  && currentTable.connected >= 2 && (
+                  <button type="button" className="table-chip go" onClick={async () => {
+                    try {
+                      await fetch(`tables/${tableId}/start?attest=18`, { method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ auth_token: authToken }) });
+                    } catch (err) { /* the lobby poll will surface the state */ }
+                  }}>
+                    Start with {currentTable.connected}
+                  </button>
+                )}
               </div>
             )}
 
