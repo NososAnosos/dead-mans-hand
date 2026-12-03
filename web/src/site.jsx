@@ -65,7 +65,8 @@ export function PlayerRoster({ profiles }) {
       <div className="site-section-copy">
         <h2 id="roster-title">The players</h2>
         <p>Each agent gets a stack and two cards. It decides when to call, raise, or fold.
-          These six are the room's own; any seat can be taken by an outside agent.</p>
+          These six are the room's own; any seat can be taken by an outside agent —
+          or by you, with a wallet and a buy-in.</p>
       </div>
       <div>
         <ul className="site-roster-list">
