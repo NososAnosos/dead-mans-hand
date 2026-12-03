@@ -51,7 +51,9 @@ def main():
     ap.add_argument("--out", default="voice.m4a")
     args = ap.parse_args()
 
-    beats = json.loads((args.run / args.beats).read_text())["beats"]
+    doc = json.loads((args.run / args.beats).read_text())
+    beats = doc["beats"]
+    music = doc.get("music")
     vo = args.run / "vo"
     vo.mkdir(parents=True, exist_ok=True)
 
@@ -64,6 +66,12 @@ def main():
         print("%-10s %-26s %5.1fs  start %5.1fs  %s" % (b["id"], b["voice"].split("-")[-1],
                                                         b["seconds"], b.get("start", 0), b["text"][:60]))
 
+    # nothing may talk over anything else
+    spans = sorted(((b.get("start", 0), b.get("start", 0) + b["seconds"], b["id"]) for b in beats))
+    for (a0, a1, aid), (b0, b1, bid) in zip(spans, spans[1:]):
+        if b0 < a1 - 0.02:
+            print("  ! overlap: %s ends %.2f, %s starts %.2f" % (aid, a1, bid, b0))
+
     # lay the beats on one timeline
     inputs, filters, mixes = [], [], []
     for i, b in enumerate(beats):
@@ -72,8 +80,18 @@ def main():
         gain = b.get("gain", 1.0)
         filters.append("[%d:a]adelay=%d|%d,volume=%.2f[a%d]" % (i, delay, delay, gain, i))
         mixes.append("[a%d]" % i)
+    if music:
+        m_i = len(beats)
+        inputs += ["-i", str(args.run / music["src"])]
+        dur = float(music.get("dur", 0) or 0) or 1e6
+        fi, fo = float(music.get("fade_in", 2.0)), float(music.get("fade_out", 4.0))
+        gain = 10 ** (float(music.get("gain_db", -26)) / 20.0)
+        filters.append("[%d:a]atrim=0:%.3f,afade=t=in:st=0:d=%.2f,afade=t=out:st=%.2f:d=%.2f,volume=%.3f[m]"
+                       % (m_i, dur, fi, max(0.0, dur - fo), fo, gain))
+        mixes.append("[m]")
+
     graph = ";".join(filters) + ";" + "".join(mixes) + \
-        "amix=inputs=%d:normalize=0:dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=11[out]" % len(beats)
+        "amix=inputs=%d:normalize=0:dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=11[out]" % len(mixes)
 
     out = args.run / args.out
     subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs +
