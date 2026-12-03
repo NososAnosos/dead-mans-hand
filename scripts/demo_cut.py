@@ -119,6 +119,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--max", type=float, default=175.0, help="target length in seconds")
+    parser.add_argument("--tail", type=float, default=26.0,
+                        help="longest slice taken from the end of one hand (default 26s)")
     parser.add_argument("--out", default="demo-cut.mp4")
     parser.add_argument("--no-title", action="store_true")
     parser.add_argument("--only-flops", action="store_true",
@@ -153,7 +155,7 @@ def main():
             opener_seconds = float(probe.stdout.strip())
         except ValueError:
             opener_seconds = 6.0
-    chosen, used = pick(hands, args.max, head=opener_seconds)
+    chosen, used = pick(hands, args.max, tail_cap=args.tail, head=opener_seconds)
     clips = []
     for hand, tail in chosen:
         start = max(hand["start"], hand["end"] - tail)

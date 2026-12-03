@@ -291,20 +291,27 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 
 .site-hero-art {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 74%;
+  inset: 0;
+  width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 53%;
+  object-position: 72% 53%;
   z-index: -2;
   opacity: 0.9;
 }
 
+/* The art bleeds to both edges; the veil fades it into the page from the left
+   so the title has a dark bed without a hard vertical seam mid-hero. */
 .site-hero-veil {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, #100e0c 16%, rgba(16, 14, 12, 0.74) 48%, rgba(16, 14, 12, 0.18) 82%);
+  background: linear-gradient(90deg,
+      #100e0c 0%,
+      rgba(16, 14, 12, 0.96) 24%,
+      rgba(16, 14, 12, 0.72) 46%,
+      rgba(16, 14, 12, 0.3) 68%,
+      rgba(16, 14, 12, 0.06) 100%);
 }
 
 .site-hero-inner {
@@ -709,6 +716,15 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .seat.pos-4 { right: 16px; top: 14px; }
 .seat.pos-5 { right: 16px; bottom: 16px; }
 .tray[data-seats="2"] .seat.pos-1 { left: 50%; top: 12px; bottom: auto; transform: translateX(-50%); }
+
+/* Fewer than six seats otherwise bunch up on the left of the felt, which reads
+   as a heads-up table with two ghosts. Spread them around the ring instead. */
+.tray[data-seats="3"] .seat.pos-1 { left: 40px; bottom: 26px; }
+.tray[data-seats="3"] .seat.pos-2 { left: auto; right: 40px; top: 26px; }
+.tray[data-seats="4"] .seat.pos-1 { left: 16px; top: 50%; bottom: auto; transform: translateY(-50%); }
+.tray[data-seats="4"] .seat.pos-2 { left: auto; right: 16px; top: 50%; bottom: auto; transform: translateY(-50%); }
+.tray[data-seats="4"] .seat.pos-3 { left: 50%; top: 12px; bottom: auto; transform: translateX(-50%); }
+.tray[data-seats="5"] .seat.pos-4 { right: 16px; top: auto; bottom: 16px; }
 
 .seat-cards { display: flex; gap: 4px; justify-content: center; min-height: 54px; margin-bottom: 3px; }
 .seat-plate {
