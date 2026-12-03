@@ -143,7 +143,26 @@ function AgentConnect({ tableId, seat }) {
 export function OwnerPanel({ tableId, authToken, seats }) {
   const [prompts, setPrompts] = useState({});
   const [chats, setChats] = useState({});
+  const [chain, setChain] = useState({});
   const [note, setNote] = useState("");
+
+  // The seat's real Base Sepolia balance: the wallet is an identity here, but
+  // the owner should still see what the chain says about it.
+  useEffect(() => {
+    if (!seats || !seats.length) return undefined;
+    let live = true;
+    seats.forEach(async (entry) => {
+      if (!entry.wallet) return;
+      try {
+        const res = await fetch(`chain/wallet?address=${encodeURIComponent(entry.wallet)}`, { cache: "no-store" });
+        if (res.ok && live) {
+          const data = await res.json();
+          setChain((c) => ({ ...c, [entry.seat]: data }));
+        }
+      } catch (err) { /* the panel still works without the chain */ }
+    });
+    return () => { live = false; };
+  }, [seats]);
 
   if (!seats || !seats.length) return null;
 
@@ -171,6 +190,12 @@ export function OwnerPanel({ tableId, authToken, seats }) {
               </span>
             </div>
             <p className="locked">{entry.name} · {entry.wallet}</p>
+            {chain[entry.seat] && (
+              <p className="owner-chain">
+                Base Sepolia: {chain[entry.seat].chips} chips · {chain[entry.seat].eth} ETH
+                {chain[entry.seat].registered ? " · faucet registered" : " · not registered"}
+              </p>
+            )}
             <div className="owner-cards">
               {cards.length
                 ? cards.map((c) => <PlayingCard key={c} card={c} size="seat" />)

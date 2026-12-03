@@ -1061,3 +1061,5 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   font-size: 12px;
   padding: 6px 8px;
 }
+
+.owner-chain { margin: 2px 0 6px; font-family: var(--mono); font-size: 10px; color: var(--formalin); }
