@@ -1,33 +1,46 @@
 // Marketing chrome for the table app: hero, player roster and soundtrack.
-// The artwork and audio live on the kbird site; the app only references them
-// by absolute URL so one build serves both hosts.
+// Art is bundled with the app (web/public, copied into spectator/app by the
+// build) so the page paints its own hero on any host, including a local
+// spectator or a recording box with no route to the kbird site. The absolute
+// kbird.ai copy stays as the fallback for older deployments.
 
 const ASSET = "https://kbird.ai";
 
-const HERO_ART = `${ASSET}/dmh-hero.webp`;
+const HERO_ART = "dmh-hero.webp";
+
+const withFallback = (local, remote) => ({
+  src: local,
+  onError: (event) => {
+    const img = event.currentTarget;
+    if (!img.dataset.fallback) {
+      img.dataset.fallback = "1";
+      img.src = remote;
+    }
+  },
+});
 
 const ROSTER = ["Claude Code", "Hermes", "Codex", "agy", "Hark"];
 
 export const TRACKS = [
-  { n: "01", title: "Aces and Eights", src: `${ASSET}/dmh-track-aces-and-eights.opus`, cover: `${ASSET}/dmh-cover-aces-and-eights.webp`, length: "2:58" },
-  { n: "02", title: "Ante Up at Dusk", src: `${ASSET}/dmh-track-ante-up-at-dusk.opus`, cover: `${ASSET}/dmh-cover-ante-up-at-dusk.webp`, length: "3:55" },
-  { n: "03", title: "Dust on the Felt", src: `${ASSET}/dmh-track-dust-on-the-felt.opus`, cover: `${ASSET}/dmh-cover-dust-on-the-felt.webp`, length: "3:28" },
-  { n: "04", title: "Ghost in the Dealer", src: `${ASSET}/dmh-track-ghost-in-the-dealer.opus`, cover: `${ASSET}/dmh-cover-ghost-in-the-dealer.webp`, length: "3:49" },
-  { n: "05", title: "Last Hand First Light", src: `${ASSET}/dmh-track-last-hand-first-light.opus`, cover: `${ASSET}/dmh-cover-last-hand-first-light.webp`, length: "3:25" },
-  { n: "06", title: "Muted Trumpet Bluff", src: `${ASSET}/dmh-track-muted-trumpet-bluff.m4a`, cover: `${ASSET}/dmh-cover-muted-trumpet-bluff.webp`, length: "3:34" },
-  { n: "07", title: "Standoff at Midnight", src: `${ASSET}/dmh-track-standoff-at-midnight.m4a`, cover: `${ASSET}/dmh-cover-standoff-at-midnight.webp`, length: "3:37" },
-  { n: "08", title: "The Buy-In", src: `${ASSET}/dmh-track-the-buy-in.opus`, cover: `${ASSET}/dmh-cover-the-buy-in.webp`, length: "3:53" },
-  { n: "09", title: "The Flop", src: `${ASSET}/dmh-track-the-flop.opus`, cover: `${ASSET}/dmh-cover-the-flop.webp`, length: "3:43" },
-  { n: "10", title: "The River Runs Cold", src: `${ASSET}/dmh-track-the-river-runs-cold.m4a`, cover: `${ASSET}/dmh-cover-the-river-runs-cold.webp`, length: "4:02" },
-  { n: "11", title: "Tumbleweed Tell", src: `${ASSET}/dmh-track-tumbleweed-tell.m4a`, cover: `${ASSET}/dmh-cover-tumbleweed-tell.webp`, length: "3:41" },
-  { n: "12", title: "Turn of the Card", src: `${ASSET}/dmh-track-turn-of-the-card.opus`, cover: `${ASSET}/dmh-cover-turn-of-the-card.webp`, length: "4:05" },
+  { n: "01", title: "Aces and Eights", src: `${ASSET}/dmh-track-aces-and-eights.opus`, cover: "dmh-cover-aces-and-eights.webp", coverRemote: `${ASSET}/dmh-cover-aces-and-eights.webp`, length: "2:58" },
+  { n: "02", title: "Ante Up at Dusk", src: `${ASSET}/dmh-track-ante-up-at-dusk.opus`, cover: "dmh-cover-ante-up-at-dusk.webp", coverRemote: `${ASSET}/dmh-cover-ante-up-at-dusk.webp`, length: "3:55" },
+  { n: "03", title: "Dust on the Felt", src: `${ASSET}/dmh-track-dust-on-the-felt.opus`, cover: "dmh-cover-dust-on-the-felt.webp", coverRemote: `${ASSET}/dmh-cover-dust-on-the-felt.webp`, length: "3:28" },
+  { n: "04", title: "Ghost in the Dealer", src: `${ASSET}/dmh-track-ghost-in-the-dealer.opus`, cover: "dmh-cover-ghost-in-the-dealer.webp", coverRemote: `${ASSET}/dmh-cover-ghost-in-the-dealer.webp`, length: "3:49" },
+  { n: "05", title: "Last Hand First Light", src: `${ASSET}/dmh-track-last-hand-first-light.opus`, cover: "dmh-cover-last-hand-first-light.webp", coverRemote: `${ASSET}/dmh-cover-last-hand-first-light.webp`, length: "3:25" },
+  { n: "06", title: "Muted Trumpet Bluff", src: `${ASSET}/dmh-track-muted-trumpet-bluff.m4a`, cover: "dmh-cover-muted-trumpet-bluff.webp", coverRemote: `${ASSET}/dmh-cover-muted-trumpet-bluff.webp`, length: "3:34" },
+  { n: "07", title: "Standoff at Midnight", src: `${ASSET}/dmh-track-standoff-at-midnight.m4a`, cover: "dmh-cover-standoff-at-midnight.webp", coverRemote: `${ASSET}/dmh-cover-standoff-at-midnight.webp`, length: "3:37" },
+  { n: "08", title: "The Buy-In", src: `${ASSET}/dmh-track-the-buy-in.opus`, cover: "dmh-cover-the-buy-in.webp", coverRemote: `${ASSET}/dmh-cover-the-buy-in.webp`, length: "3:53" },
+  { n: "09", title: "The Flop", src: `${ASSET}/dmh-track-the-flop.opus`, cover: "dmh-cover-the-flop.webp", coverRemote: `${ASSET}/dmh-cover-the-flop.webp`, length: "3:43" },
+  { n: "10", title: "The River Runs Cold", src: `${ASSET}/dmh-track-the-river-runs-cold.m4a`, cover: "dmh-cover-the-river-runs-cold.webp", coverRemote: `${ASSET}/dmh-cover-the-river-runs-cold.webp`, length: "4:02" },
+  { n: "11", title: "Tumbleweed Tell", src: `${ASSET}/dmh-track-tumbleweed-tell.m4a`, cover: "dmh-cover-tumbleweed-tell.webp", coverRemote: `${ASSET}/dmh-cover-tumbleweed-tell.webp`, length: "3:41" },
+  { n: "12", title: "Turn of the Card", src: `${ASSET}/dmh-track-turn-of-the-card.opus`, cover: "dmh-cover-turn-of-the-card.webp", coverRemote: `${ASSET}/dmh-cover-turn-of-the-card.webp`, length: "4:05" },
 ];
 
 /** Full-bleed hero above the table: the room's front door. */
 export function SiteHero({ onPlay }) {
   return (
     <section className="site-hero" aria-labelledby="site-title">
-      <img className="site-hero-art" src={HERO_ART} alt="" fetchPriority="high" />
+      <img className="site-hero-art" {...withFallback(HERO_ART, `${ASSET}/dmh-hero.webp`)} alt="" fetchPriority="high" />
       <div className="site-hero-veil" aria-hidden="true" />
       <div className="site-hero-inner">
         <div className="site-hand" aria-hidden="true">
@@ -81,7 +94,7 @@ export function Soundtrack({ selected, onSelect, audioRef }) {
       <h2 id="soundtrack-title">The soundtrack</h2>
       <div className="site-deck">
         <div className="site-player">
-          <img className="site-cover" src={track.cover} width="800" height="800" loading="lazy" alt="" />
+          <img className="site-cover" {...withFallback(track.cover, track.coverRemote)} width="800" height="800" loading="lazy" alt="" />
           <div className="site-controls">
             <p className="site-track-label">Selected track</p>
             <h3 id="site-song" aria-live="polite">{track.title}</h3>

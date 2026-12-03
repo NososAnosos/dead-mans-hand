@@ -64,6 +64,15 @@ STATIC = {
 }
 APP_DIR = "spectator/app/assets"
 ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+# Files the built app references from its own root (hero art, soundtrack covers,
+# player avatars, the agent guides). They sit in web/public and the Vite build
+# copies them into spectator/app, so any host serves them without the site.
+APP_ROOT = "spectator/app"
+ROOT_FILES = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+              ".avif": "image/avif", ".txt": "text/plain; charset=utf-8",
+              ".json": "application/json", ".opus": "audio/ogg", ".m4a": "audio/mp4",
+              ".mp3": "audio/mpeg", ".woff2": "font/woff2"}
 
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -326,6 +335,22 @@ def spectator_handler(source, root=ROOT, sleep=time.sleep):
                 self.end_headers()
                 self.wfile.write(raw)
                 return
+            if path not in STATIC and "/" not in path.strip("/"):
+                # Root-level asset the built page asks for by its own origin.
+                suffix = Path(path).suffix.lower()
+                if suffix in ROOT_FILES:
+                    name = Path(path).name
+                    if ".." in name or "\\" in name:
+                        return self.reply(404, {"error": "unknown route"})
+                    try:
+                        raw = (root / APP_ROOT / name).read_bytes()
+                    except OSError:
+                        return self.reply(404, {"error": "asset missing"})
+                    self.send_response(200)
+                    self.headers_common(ROOT_FILES[suffix], len(raw))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
             if path not in STATIC:
                 return self.reply(404, {"error": "unknown route"})
             name, content_type = STATIC[path]
