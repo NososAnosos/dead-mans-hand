@@ -161,3 +161,30 @@ ssh root@100.124.205.78 "echo $REV > /opt/dead-mans-hand/app/REVISION && \
   systemctl restart dead-mans-hand-lobby.service && sleep 4 && \
   curl -s http://127.0.0.1:8480/healthz"
 ```
+
+## When the edge is out of quota
+
+Pages Functions count against the account-wide Workers daily request quota
+(100,000 requests on the free plan, reset at 00:00 UTC). When it runs out, the
+public host still serves the static build but every Function route stops
+answering: `lobby.json` comes back as `text/html` and the table looks broken.
+`api.kbird.ai` returns `error code: 1027` at the same moment, which is how to
+tell quota from a code fault.
+
+A second copy of the same build is served straight from the VPS, with the lobby
+API on the same origin and no edge in the path:
+
+- app: `http://models.kbird.ai:8080/dmh/`
+- API: `/dmh/lobby.json`, `/dmh/tables/…`, `/dmh/auth/…`, `/dmh/chain/…`, `/dmh/feed`, `/dmh/gas`
+
+Apache aliases `/dmh` to `/var/www/dmh-app` (a copy of `spectator/app`) and
+proxies those prefixes to the lobby on `127.0.0.1:8480`. Refresh the copy with
+`rsync -az --delete spectator/app/ root@100.124.205.78:/var/www/dmh-app/` after a
+build. It is plain HTTP and has no 18+ gate or geoblock of its own, so it is the
+fallback for watching, not the primary link; the lobby still refuses a seat to
+anyone who cannot buy in.
+
+To stop burning the quota: every poll in the app now returns early while
+`document.hidden`, so a tab left open in the background costs nothing. The
+remaining burn is a visible tab (about one request a second) and any recording
+session pointed at the public host — record against a local lobby instead.
