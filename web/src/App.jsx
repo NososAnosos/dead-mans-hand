@@ -349,6 +349,8 @@ export default function App() {
   useEffect(() => {
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch("lobby.json");
         if (res.ok && live) {
@@ -375,13 +377,15 @@ export default function App() {
     if (!myClaim || !lobbyTables) { setMyMe(null); return undefined; }
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch(`tables/${tableId}/me?token=${encodeURIComponent(myClaim.token)}`);
         if (res.ok && live) setMyMe(await res.json());
       } catch (err) { /* next poll */ }
     };
     poll();
-    const timer = setInterval(poll, 1200);
+    const timer = setInterval(poll, 2000);
     return () => { live = false; clearInterval(timer); };
   }, [tableId, myClaim, lobbyTables !== null]);
 
@@ -447,6 +451,8 @@ export default function App() {
     if (!authToken || !inLobby || !passed) { setOwned(null); return undefined; }
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch(`tables/${tableId}/mine?attest=18&auth_token=${encodeURIComponent(authToken)}`,
           { cache: "no-store" });
@@ -463,13 +469,15 @@ export default function App() {
     if (!passed || !inLobby) { setTurnInfo(null); return undefined; }
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch(`tables/${tableId}/turn?attest=18`, { cache: "no-store" });
         if (res.ok && live) setTurnInfo(await res.json());
       } catch (err) { /* next poll */ }
     };
     poll();
-    const timer = setInterval(poll, 500);
+    const timer = setInterval(poll, 1000);
     return () => { live = false; clearInterval(timer); };
   }, [passed, inLobby, tableId]);
 

@@ -300,18 +300,18 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   opacity: 0.9;
 }
 
-/* The art bleeds to both edges; the veil fades it into the page from the left
-   so the title has a dark bed without a hard vertical seam mid-hero. */
+/* The art bleeds to both edges and stays visible there: the scrim is only dark
+   enough to read the headline against, never an opaque slab over the picture. */
 .site-hero-veil {
   position: absolute;
   inset: 0;
   z-index: -1;
   background: linear-gradient(90deg,
-      #100e0c 0%,
-      rgba(16, 14, 12, 0.96) 24%,
-      rgba(16, 14, 12, 0.72) 46%,
-      rgba(16, 14, 12, 0.3) 68%,
-      rgba(16, 14, 12, 0.06) 100%);
+      rgba(12, 11, 9, 0.82) 0%,
+      rgba(12, 11, 9, 0.62) 20%,
+      rgba(12, 11, 9, 0.34) 42%,
+      rgba(12, 11, 9, 0.12) 64%,
+      rgba(12, 11, 9, 0) 82%);
 }
 
 .site-hero-inner {
@@ -335,6 +335,7 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   font-size: clamp(34px, 5.6vw, 62px);
   line-height: 1.05;
   color: #f4ebda;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
 .site-hero h1 em {
@@ -346,7 +347,8 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   margin: 0 0 22px;
   max-width: 34ch;
   font-size: 19px;
-  color: #c1b6a4;
+  color: #d3c8b6;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85);
 }
 
 .site-actions {

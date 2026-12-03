@@ -507,13 +507,15 @@ export function PlayControls({ tableId, claim, onDone }) {
     if (!claim) return undefined;
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch(`tables/${tableId}/me?token=${encodeURIComponent(claim.token)}`);
         if (res.ok && live) setMe(await res.json());
       } catch (err) { /* next poll */ }
     };
     poll();
-    const timer = setInterval(poll, 1000);
+    const timer = setInterval(poll, 1500);
     return () => { live = false; clearInterval(timer); };
   }, [tableId, claim]);
   if (!claim || claim.mode !== "play") return null;
@@ -574,6 +576,8 @@ export function CoachPanel({ tableId, claim }) {
     if (!claim) return undefined;
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch(`tables/${tableId}/me?token=${encodeURIComponent(claim.token)}`);
         if (res.ok && live) setMe(await res.json());
@@ -665,6 +669,8 @@ export function SpectatorChat({ tableId }) {
     if (!tableId) return undefined;
     let live = true;
     const poll = async () => {
+      // a background tab used to cost 1-3 requests a second
+      if (document.hidden) return;
       try {
         const res = await fetch(`tables/${tableId}/spectator-chat`);
         if (res.ok && live) setMessages((await res.json()).messages);
