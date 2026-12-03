@@ -123,6 +123,8 @@ def main():
                         help="longest slice taken from the end of one hand (default 26s)")
     parser.add_argument("--out", default="demo-cut.mp4")
     parser.add_argument("--no-title", action="store_true")
+    parser.add_argument("--hand", type=int, default=0,
+                        help="cut only this hand number (a single-hand clip)")
     parser.add_argument("--only-flops", action="store_true",
                         help="skip hands that ended before a flop (walks and preflop folds)")
     parser.add_argument("--opener", type=Path,
@@ -142,6 +144,10 @@ def main():
                   "  ·  ".join(f"{r['name']}" for r in roster[3:])],
     }
 
+    if args.hand:
+        hands = [h for h in hands if h["hand"] == args.hand]
+        if not hands:
+            raise SystemExit("hand %d is not in this run's timeline" % args.hand)
     if args.only_flops:
         with_flops = [h for h in hands if h.get("board")]
         if with_flops:
