@@ -210,6 +210,30 @@ class Session:
         while not self.waiting and not self.done and now >= self.deadline:
             self._release(self.deadline)
 
+    def mark_present(self, seat):
+        """A claimed seat counts as connected, so it stops holding the deal.
+
+        Claiming is the signal that an agent has taken the seat; it should not
+        also have to poll once before the room notices. The last seat to claim
+        starts the clock.
+        """
+        with self.lock:
+            if not isinstance(seat, int) or not 0 <= seat < self.total_seats:
+                return
+            if seat in self.waiting:
+                self.waiting.discard(seat)
+                if not self.waiting and not self.done:
+                    self._slot(self.clock())
+
+    def mark_absent(self, seat):
+        """A seat released before the first deal holds the deal back again."""
+        with self.lock:
+            if not isinstance(seat, int) or not 0 <= seat < self.total_seats:
+                return
+            if self.done or self.records:
+                return
+            self.waiting.add(seat)
+
     def tick(self):
         with self.lock:
             self._advance(self.clock())

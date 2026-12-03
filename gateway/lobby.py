@@ -255,6 +255,9 @@ class Room:
                              "is_demo": bool(is_demo)}
         if mode == "play":
             self.kill_bot(seat)
+        # A claim is the agent taking the seat: count it as connected so the
+        # room does not sit at "0 of 6" while a player is already here.
+        self.session.mark_present(seat)
         self.lobby.audit(self.id, "claim", seat=seat, mode=mode,
                          name=self.claims[seat]["name"], wallet=wallet)
         full = len(self.claims) == self.seats
@@ -276,6 +279,7 @@ class Room:
         if claim is None:
             raise Reject(401, "unknown claim token")
         del self.claims[seat]
+        self.session.mark_absent(seat)
         self.lobby.audit(self.id, "release", seat=seat, mode=claim["mode"], name=claim["name"])
         # Kill any visitor-spawned agent process for this seat before releasing.
         self._kill_user_agent(seat)
@@ -447,6 +451,16 @@ class Room:
             expired.append(seat)
         return expired
 
+    def clear_seats_if_done(self):
+        """A finished table hands its seats back so they read as open again."""
+        with self.session.lock:
+            if not self.session.done or (not self.claims and not self.session.waiting):
+                return False
+            self.claims.clear()
+            self.session.waiting = set(range(self.seats))
+        self.lobby.audit(self.id, "seats-cleared", reason="table-finished")
+        return True
+
     def summary(self):
         with self.session.lock:
             done = self.session.done
@@ -557,6 +571,8 @@ class Lobby:
 
     def summary(self):
         self.prune_tables()
+        for room in self.rooms.values():
+            room.clear_seats_if_done()
         return {"tables": [room.summary() for room in self.rooms.values()]}
 
 

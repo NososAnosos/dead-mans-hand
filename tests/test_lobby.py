@@ -318,3 +318,46 @@ def test_table_ttl_zero_disables_pruning(tmp_path):
 def test_table_ttl_rejects_negative_values(tmp_path):
     with pytest.raises(ValueError):
         Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, table_ttl=-1)
+
+
+def test_claiming_counts_as_connected(tmp_path):
+    """A claimed seat shows as connected without waiting for a first poll."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "Hark", WALLET)
+        table = lobby.summary()["tables"][0]
+        assert (table["waiting"], table["connected"]) == (1, 1)
+        assert room.session.waiting == {1}
+    finally:
+        room.gateway.shutdown()
+
+
+def test_release_before_the_first_hand_frees_the_seat(tmp_path):
+    """Leaving an undealt table puts the seat back on offer."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False)
+    room = lobby.rooms[1]
+    try:
+        claim = room.claim(0, "play", "Hark", WALLET)
+        room.release(claim["token"])
+        table = lobby.summary()["tables"][0]
+        assert (table["waiting"], table["connected"]) == (2, 0)
+        assert room.claims == {}
+    finally:
+        room.gateway.shutdown()
+
+
+def test_finished_table_clears_its_seats(tmp_path):
+    """When a table is done its seats read as open again."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "Hark", WALLET)
+        with room.session.lock:
+            room.session.done = True
+        table = lobby.summary()["tables"][0]
+        assert room.claims == {}
+        assert table["waiting"] == 2 and table["connected"] == 0
+        assert [e["kind"] for e in lobby.audit_log].count("seats-cleared") == 1
+    finally:
+        room.gateway.shutdown()
