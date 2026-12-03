@@ -18,6 +18,8 @@ the chain object refuses any chain id but the one it was built for.
 
 from __future__ import annotations
 
+import json
+import os
 import queue
 import threading
 import time
@@ -79,6 +81,10 @@ class TableBank:
     def pot_of(self, table: bytes) -> int:
         return int(self.escrow.functions.pot(table).call())
 
+    def open_seats(self, table: bytes) -> list[tuple[str, int]]:
+        """Every wallet still seated at the table, with its last checkpointed stack."""
+        return [(w, self.stack_of(table, w)) for w in self.escrow.functions.seats(table).call()]
+
     # -- write side (house settler) --------------------------------------------
 
     @staticmethod
@@ -115,6 +121,64 @@ class TableBank:
                                       op, table, player, sender=self.settler)
         return {"kind": "cash-out", "label": label, "wallet": player, "amount": amount,
                 "tx": rec.hash, "url": rec.url}
+
+
+    def recover_table(self, table: bytes) -> list[dict[str, Any]]:
+        """Pay every seat still open at a table nobody is running any more.
+
+        Used after a lobby restart or crash: the chain holds each seat's stack as
+        of the last settled hand, so each wallet gets exactly that back. A hand
+        that was in progress when the lobby went down is void; its players keep
+        the stacks they had before it was dealt.
+        """
+        paid = []
+        for wallet, _ in self.open_seats(table):
+            result = self.cash_out(table, f"recover-{wallet.lower()}", wallet)
+            if result:
+                result["kind"] = "recovered"
+                paid.append(result)
+        return paid
+
+
+class EscrowJournal:
+    """The escrow tables a lobby has opened, kept on disk across restarts.
+
+    Chips can only sit at a table id the lobby generated, so this list is
+    everything a recovery sweep has to look at. An entry is closed once the
+    table is verified empty on-chain.
+    """
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._lock = threading.Lock()
+        self._tables: dict[str, dict[str, Any]] = {}
+        if self.path.exists():
+            try:
+                self._tables = dict(json.loads(self.path.read_text(encoding="utf-8")).get("tables", {}))
+            except (OSError, ValueError):
+                self._tables = {}
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps({"tables": self._tables}, indent=1), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def open(self, table: bytes) -> None:
+        with self._lock:
+            self._tables.setdefault(table.hex(), {"opened_at": time.time(), "closed_at": None})
+            self._save()
+
+    def close(self, table: bytes) -> None:
+        with self._lock:
+            entry = self._tables.get(table.hex())
+            if entry and entry["closed_at"] is None:
+                entry["closed_at"] = time.time()
+                self._save()
+
+    def unclosed(self) -> list[bytes]:
+        with self._lock:
+            return [bytes.fromhex(h) for h, e in self._tables.items() if e["closed_at"] is None]
 
 
 class ChainQueue:

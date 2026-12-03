@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PlayingCard } from "./Cards.jsx";
+import { buyInToTable, recoverChips, seatStatus, txUrl } from "./escrow.js";
 
 // Lobby panels: seat claims (play or coach), human play controls, the
 // private coaching line, and the isolated spectator chat. Claim tokens
@@ -74,11 +75,17 @@ export function HouseFill({ tableId, authToken, freeSeats, seated, started }) {
   );
 }
 
-export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, authToken, onClaimed, onRelease }) {
+export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, authToken, onClaimed, onRelease,
+  escrow, isDemo, getProvider }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [showAgent, setShowAgent] = useState(false);
-  useEffect(() => { setMsg(""); setShowAgent(false); }, [seat]);
+  const [amount, setAmount] = useState(100);
+  const [steps, setSteps] = useState([]);
+  useEffect(() => { setMsg(""); setShowAgent(false); setSteps([]); }, [seat]);
+  useEffect(() => {
+    if (escrow) setAmount((a) => Math.min(Math.max(a, escrow.min_buy_in), escrow.max_buy_in));
+  }, [escrow && escrow.min_buy_in, escrow && escrow.max_buy_in]);
   if (seat === null || seat === undefined) return null;
 
   if (myClaim && myClaim.seat === seat) {
@@ -87,7 +94,13 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
         <h2>Your seat {seat + 1}</h2>
         <p>{myClaim.mode === "play" ? "You are playing this seat." : "You are coaching this seat."}</p>
         <p className="locked">{myClaim.name}{myClaim.wallet ? ` - ${myClaim.wallet.slice(0, 10)}...` : ""}</p>
-        <button type="button" className="secondary" onClick={onRelease}>Release seat</button>
+        {escrow && (
+          <p className="locked">Your chips are held in the table escrow. Releasing the seat pays your
+            stack back to your wallet when the current hand ends.</p>
+        )}
+        <button type="button" className="secondary" onClick={onRelease}>
+          {escrow ? "Leave and cash out" : "Release seat"}
+        </button>
       </section>
     );
   }
@@ -105,7 +118,17 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
   async function takeSeat() {
     setBusy(true);
     setMsg("");
+    setSteps([]);
     try {
+      if (escrow) {
+        // Buy in from the signed-in wallet first; the lobby reads it back from the chain.
+        const provider = await getProvider();
+        await buyInToTable({
+          provider, account: sessionAddress, escrow, amount,
+          report: (step, detail, hash) => setSteps((prev) => [...prev, { step, detail, hash }]),
+        });
+        setSteps((prev) => [...prev, { step: "claim", detail: "Taking the seat..." }]);
+      }
       const got = await post(`tables/${tableId}/claim?attest=18`,
         { seat, mode: "play", auth_token: authToken });
       onClaimed({ ...got, name: "You", wallet: sessionAddress || null });
@@ -119,13 +142,38 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
 
   return (
     <section className="panel claim-panel">
-      <h2>Seat {seat + 1}</h2>
+      <h2>Seat {seat + 1}{escrow ? " - escrow table" : ""}</h2>
       <p className="locked">
         {sessionAddress ? `Signed in as ${sessionAddress.slice(0, 10)}...` : "Sign in first."}
       </p>
+      {escrow && (
+        <div className="escrow-buyin">
+          <p>
+            This table keeps every buy-in in an on-chain escrow on Base Sepolia (play-money chips,
+            no cash value). Your wallet sends the transactions; you are paid your stack back when you leave.
+          </p>
+          {isDemo ? (
+            <p className="form-status" role="status">Demo sessions have no wallet. Sign in with a wallet to buy in.</p>
+          ) : (
+            <label>Buy-in (chips)
+              <input type="number" min={escrow.min_buy_in} max={escrow.max_buy_in} value={amount}
+                onChange={(e) => setAmount(Number(e.target.value))} disabled={busy} />
+            </label>
+          )}
+          <p className="locked">{escrow.min_buy_in} to {escrow.max_buy_in} chips. Needs a little Base Sepolia ETH for gas.</p>
+          {steps.length > 0 && (
+            <ol className="buyin-steps">
+              {steps.map((st, i) => (
+                <li key={i}>{st.detail}{st.hash && <> <a href={txUrl(escrow.explorer, st.hash)} target="_blank" rel="noopener noreferrer">tx</a></>}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
       <div className="gate-actions">
-        <button type="button" onClick={takeSeat} disabled={busy || !authToken}>
-          {busy ? "Taking the seat..." : "Play myself"}
+        <button type="button" onClick={takeSeat}
+          disabled={busy || !authToken || (escrow && (isDemo || !(amount >= escrow.min_buy_in && amount <= escrow.max_buy_in)))}>
+          {busy ? (escrow ? "Buying in..." : "Taking the seat...") : (escrow ? `Buy in ${amount} and sit` : "Play myself")}
         </button>
         <button type="button" className="secondary" onClick={() => setShowAgent((v) => !v)}>
           {showAgent ? "Hide agent steps" : "Connect agent"}
@@ -133,6 +181,85 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
       </div>
       {msg && <p className="form-status" role="status">{msg}</p>}
       {showAgent && <AgentConnect tableId={tableId} seat={seat} />}
+    </section>
+  );
+}
+
+/** One escrow table: where the chips are, every on-chain record, and a way out if the lobby is gone. */
+export function EscrowTableCard({ table, account, isDemo, getProvider }) {
+  const info = table.escrow;
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const addr = (a) => `${info.explorer}/address/${a}`;
+
+  useEffect(() => {
+    if (!account || isDemo) { setStatus(null); return undefined; }
+    let live = true;
+    const load = async () => {
+      try {
+        const provider = await getProvider();
+        const got = await seatStatus({ provider, account, escrow: info });
+        if (live) setStatus(got);
+      } catch (err) { if (live) setStatus(null); }
+    };
+    load();
+    const timer = setInterval(load, 15000);
+    return () => { live = false; clearInterval(timer); };
+  }, [account, isDemo, info.table_id, info.escrow]);
+
+  async function takeOut() {
+    setBusy(true);
+    setMsg("");
+    try {
+      const provider = await getProvider();
+      const hash = await recoverChips({ provider, account, escrow: info });
+      setMsg(`Paid out. tx ${hash.slice(0, 12)}...`);
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const records = [...info.ledger].reverse();
+  return (
+    <section className="panel escrow-panel" aria-labelledby="escrow-table-title">
+      <div className="panel-head"><h2 id="escrow-table-title">This table's escrow</h2></div>
+      <p className="locked">
+        Chips: <a href={addr(info.chips)} target="_blank" rel="noopener noreferrer">{info.chips.slice(0, 8)}...</a>
+        {" "}Escrow: <a href={addr(info.escrow)} target="_blank" rel="noopener noreferrer">{info.escrow.slice(0, 8)}...</a>
+        {" "}Base Sepolia, testnet only.
+      </p>
+      <p className="locked">
+        {Object.keys(info.seats).length} seat(s) escrowed. After every hand the lobby records the stacks on-chain;
+        leaving, an idle seat or a finished table pays out of the escrow.
+      </p>
+      {status && status.seated && (
+        <div className="escrow-self">
+          <p>You have chips escrowed at this table.</p>
+          {status.secondsUntilSelfExit === 0 ? (
+            <button type="button" className="secondary" onClick={takeOut} disabled={busy}>
+              {busy ? "Taking your chips out..." : "The table is idle: take my chips out"}
+            </button>
+          ) : (
+            <p className="locked">If this lobby ever stops responding you can take your last recorded stack
+              out yourself in {Math.ceil(status.secondsUntilSelfExit / 60)} min of table inactivity.</p>
+          )}
+        </div>
+      )}
+      {msg && <p className="form-status" role="status">{msg}</p>}
+      {records.length > 0 ? (
+        <ol className="escrow-ledger">
+          {records.map((r, i) => (
+            <li key={i} className={r.kind}>
+              {r.kind === "checkpoint" && <>Hand recorded {r.url && <a href={r.url} target="_blank" rel="noopener noreferrer">tx</a>}</>}
+              {r.kind === "cash-out" && <>Paid {r.amount} chips to {r.wallet.slice(0, 8)}... {r.url && <a href={r.url} target="_blank" rel="noopener noreferrer">tx</a>}</>}
+              {r.kind === "error" && <>On-chain step failed: {r.what}</>}
+            </li>
+          ))}
+        </ol>
+      ) : <p className="locked">No on-chain records yet.</p>}
     </section>
   );
 }

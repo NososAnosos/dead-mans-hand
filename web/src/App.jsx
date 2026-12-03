@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { ClaimPanel, HouseFill, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, OwnerPanel } from "./lobby.jsx";
+import { ClaimPanel, HouseFill, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, EscrowTableCard, OwnerPanel } from "./lobby.jsx";
 import { isWalletConnectConfigured, getWalletConnectProvider, disconnectWalletConnect } from "./walletConnect.js";
 import { SiteHero, PlayerRoster, Soundtrack } from "./site.jsx";
 
@@ -184,6 +184,7 @@ export default function App() {
   const logRef = useRef(null);
   const chatRef = useRef(null);
   const [lobbyTables, setLobbyTables] = useState(null);
+  const [escrowAvailable, setEscrowAvailable] = useState(false);
   const [tableId, setTableId] = useState(1);
   const [myClaim, setMyClaim] = useState(null);
   const [myMe, setMyMe] = useState(null);
@@ -260,6 +261,25 @@ export default function App() {
       window.localStorage.removeItem("dmh-auth-demo");
     } catch (err) { /* ignore */ }
     disconnectWalletConnect();
+    try { window.localStorage.removeItem("dmh-auth-wallet"); } catch (err) { /* ignore */ }
+  }
+
+  // The wallet that signed in is the one that buys in. A reload keeps the
+  // session token but not the provider object, so remember which kind it was.
+  function rememberWallet(kind) {
+    try { window.localStorage.setItem("dmh-auth-wallet", kind); } catch (err) { /* private mode */ }
+  }
+
+  async function getWalletProvider() {
+    let kind = null;
+    try { kind = window.localStorage.getItem("dmh-auth-wallet"); } catch (err) { /* private mode */ }
+    if (kind === "walletconnect") {
+      const provider = await getWalletConnectProvider();
+      if (!provider.session) await provider.connect();
+      return provider;
+    }
+    if (window.ethereum) return window.ethereum;
+    throw new Error("No wallet is connected in this browser. Sign out and sign in with your wallet again.");
   }
 
   async function signInWithProvider(provider, label) {
@@ -297,6 +317,7 @@ export default function App() {
       setAuthError("No browser wallet found here. Use WalletConnect or start a demo session.");
       return;
     }
+    rememberWallet("injected");
     await signInWithProvider(window.ethereum, "Browser wallet");
   }
 
@@ -312,6 +333,7 @@ export default function App() {
       if (!provider.session) {
         await provider.connect();
       }
+      rememberWallet("walletconnect");
       await signInWithProvider(provider, "WalletConnect");
     } catch (err) {
       setAuthError(err && err.message ? String(err.message) : "WalletConnect sign-in failed.");
@@ -328,7 +350,11 @@ export default function App() {
     const poll = async () => {
       try {
         const res = await fetch("lobby.json");
-        if (res.ok && live) setLobbyTables((await res.json()).tables);
+        if (res.ok && live) {
+          const data = await res.json();
+          setLobbyTables(data.tables);
+          setEscrowAvailable(Boolean(data.escrow_available));
+        }
       } catch (err) { /* plain spectator mode */ }
     };
     poll();
@@ -612,7 +638,7 @@ export default function App() {
                   <button key={t.id} type="button"
                     className={`table-chip${t.id === tableId ? " active" : ""}`}
                     onClick={() => { setTableId(t.id); setSelected(null); }}>
-                    T{t.id}{t.done ? " (done)" : ""}
+                    T{t.id}{t.escrow ? " · escrow" : ""}{t.done ? " (done)" : ""}
                   </button>
                 ))}
                 <button type="button" className="table-chip secondary" onClick={async () => {
@@ -623,6 +649,17 @@ export default function App() {
                     if (data.table) setTableId(data.table);
                   } catch (err) { /* lobby poll will surface it */ }
                 }}>+ New</button>
+                {escrowAvailable && (
+                  <button type="button" className="table-chip secondary" title="A table where buy-ins are held in the on-chain escrow" onClick={async () => {
+                    try {
+                      const res = await fetch("tables?attest=18", { method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ seats: 2, escrow: true }) });
+                      const data = await res.json();
+                      if (data.table) setTableId(data.table);
+                    } catch (err) { /* lobby poll will surface it */ }
+                  }}>+ Escrow</button>
+                )}
                 {authToken && currentTable && !currentTable.started
                   && currentTable.connected >= 2 && (
                   <button type="button" className="table-chip go" onClick={async () => {
@@ -844,6 +881,9 @@ export default function App() {
                         seated={currentTable ? currentTable.connected : 0}
                         started={Boolean(currentTable && currentTable.started)} />
                       <ClaimPanel tableId={tableId} seat={selected}
+                        escrow={currentTable ? currentTable.escrow : undefined}
+                        isDemo={authDemo}
+                        getProvider={getWalletProvider}
                         claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
                         myClaim={myClaim}
                         sessionAddress={authAddress}
@@ -939,6 +979,10 @@ export default function App() {
 
               {tab === "escrow" && inLobby && (
                 <>
+                  {currentTable && currentTable.escrow && (
+                    <EscrowTableCard table={currentTable} account={authAddress} isDemo={authDemo}
+                      getProvider={getWalletProvider} />
+                  )}
                   <EscrowPanel />
                   <SpectatorChat tableId={tableId} />
                 </>

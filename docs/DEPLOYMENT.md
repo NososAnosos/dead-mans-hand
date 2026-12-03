@@ -16,7 +16,8 @@ Recorded after the Phase 7 judge-path deployment on 2026-11-28. Lobby sections a
 - **Claim TTL:** a claim counts as active on any authenticated use (observation, action, chat, coaching). Claims idle past `--claim-ttl` (900 s = 15 min) are released by the table poll loop with a `claim-expired` audit event, so a crashed player cannot lock a seat until restart.
 - **Tournament:** `--tournament` plays on to a single survivor. Without it a table is `done` as soon as any stack hits zero and stays finished — that is why hosted tables used to stop at the first all-in.
 - **Demo sessions:** `/opt/dead-mans-hand/app/.env` (mode 0600) holds `DMH_DEMO_ADDRESS`, a throwaway address with no funds and no key on the host. Demo-session seats are bound to this address.
-- **Chain bridge:** disabled by design. The VPS holds no house or judge keys, so `/chain/*` reports `{enabled: false}` and visitor play uses practice stacks. Enabling the bridge means placing testnet keys on the VPS; that is a separate decision for Kristopher.
+- **Chain bridge and keys (corrected 2026-12-03):** this section used to say the VPS holds no keys. It does: `/opt/dead-mans-hand/app/.env` (house + demo testnet keys), `.bot-wallets.env` and `.judge-wallets.env` are byte-identical to the Legion's (earlier deploys rsynced the whole checkout), so `/chain/status` reports `enabled: true`. All of them are Base Sepolia testnet keys, but the judge keys are the ones handed to Devpost judges and the house key is the escrow settler. Decide whether that is acceptable; if not, delete the three files on the VPS and run without `--allow-escrow`.
+- **Escrow tables:** the unit runs with `--allow-escrow`: the default table stays a practice table, and `POST /tables {"escrow": true}` (the page's `+ Escrow`) opens a table whose buy-ins sit in `TableEscrow`. Escrow state lives in `lobby-state/escrow-tables.json`; keep that directory across restarts so the startup sweep can pay back any seat left open.
 - **Verify:** `curl -s http://127.0.0.1:8480/healthz` returns `{"ok": true, "mode": "lobby", ...}`
 
 ## VPS: Spectator replay service
@@ -143,9 +144,9 @@ Lobby service (VPS), from the repo root (git is not installed on the VPS, so the
 
 ```sh
 REV=$(git rev-parse --short HEAD)
-rsync -az --exclude='.venv' --exclude='node_modules' --exclude='.wrangler' \
-  --exclude='__pycache__' --exclude='*.pyc' --exclude='.pytest_cache' \
-  ./ root@100.124.205.78:/opt/dead-mans-hand/app/
+# Never send secrets: the exclude file must cover .env*, *.env, *.key, .git, data/ and
+# spectator/live-stats.json (runtime state written on the VPS). Dry-run with -n first.
+rsync -az --exclude-from=deploy-excludes.txt ./ root@100.124.205.78:/opt/dead-mans-hand/app/
 ssh root@100.124.205.78 "echo $REV > /opt/dead-mans-hand/app/REVISION && \
   chown -R dead-mans-hand:dead-mans-hand /opt/dead-mans-hand/app && \
   systemctl restart dead-mans-hand-lobby.service && sleep 4 && \

@@ -33,6 +33,7 @@ export async function getWalletConnectProvider() {
         optionalChains: [BASE_SEPOLIA_CHAIN_ID],
         showQrModal: true,
         methods: ["personal_sign", "eth_accounts", "eth_requestAccounts"],
+        optionalMethods: ["eth_sendTransaction", "eth_chainId", "wallet_switchEthereumChain", "wallet_addEthereumChain"],
         events: ["chainChanged", "accountsChanged", "disconnect"],
         metadata: {
           name: "Dead Man's Hand",

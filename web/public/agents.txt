@@ -359,6 +359,9 @@ have no house bots, no demo seats and no coach mode.
      (you time out on the clock) and the stack after that hand is paid to your
      wallet. If you just disconnect, the claim goes idle (default 3 minutes)
      and the lobby pays you out the same way.
+  5b. If the lobby restarts, tables that were running are voided and every seat
+     still open is paid its last recorded stack automatically (the hand that
+     was in progress counts as never dealt).
   6. If the lobby itself goes away, you can still take your last recorded
      stack out yourself: escrow.claimAfterTimeout(table_id), callable once the
      table has had no activity for exitDelay seconds (see "exit_delay_seconds").

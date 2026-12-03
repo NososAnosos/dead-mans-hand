@@ -1182,3 +1182,12 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
 }
 .handoff-note button { background: none; border: 0; color: var(--bone-dim); cursor: pointer; font-size: 13px; }
+
+
+/* Escrow tables: browser buy-in and the on-chain record */
+.escrow-buyin label { display: grid; gap: 4px; margin: 8px 0; }
+.escrow-buyin input[type="number"] { width: 6rem; }
+.buyin-steps, .escrow-ledger { margin: 8px 0 0; padding-left: 1.2rem; font-size: 0.85rem; }
+.buyin-steps li, .escrow-ledger li { margin: 2px 0; }
+.escrow-ledger li.error { color: var(--danger, #d96a6a); }
+.escrow-self { margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }

@@ -20,6 +20,7 @@ GAS = Web3.to_wei(0.01, "ether")
 
 class Env:
     def __init__(self, tmp_path):
+        self.tmp = tmp_path
         self.chain = Chain.local_tester(log=lambda message: None)
         w3 = self.chain.w3
         self.house = self.chain.add_signer(Web3.to_hex(Account.create().key))
@@ -29,10 +30,14 @@ class Env:
         deploy_contracts(self.chain, self.house, path=tmp_path / "deployment.json")
         self.chips, self.escrow, _ = load_deployment(self.chain, tmp_path / "deployment.json")
         self.bank = TableBank(self.chain, self.chips, self.escrow, self.house)
-        self.lobby = Lobby(tmp_path / "state", seats=3, hands=500, seconds=100, bots=False, fast=True,
-                           claim_ttl=60, bank=self.bank, escrow_tables=True, escrow_sync=True)
+        self.lobby = self.new_lobby()
         self.room = self.lobby.rooms[1]
         self.players = []
+
+    def new_lobby(self):
+        """A lobby process on the same state directory and the same chain (a restart)."""
+        return Lobby(self.tmp / "state", seats=3, hands=500, seconds=100, bots=False, fast=True,
+                     claim_ttl=60, bank=self.bank, escrow_tables=True, escrow_sync=True)
 
     def wallet(self):
         address = self.chain.add_signer(Web3.to_hex(Account.create().key))
@@ -263,3 +268,58 @@ def test_a_lobby_without_a_bank_refuses_escrow_tables(tmp_path):
     lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False)
     with pytest.raises(ValueError, match="no escrow bank"):
         lobby.spawn_table(escrow=True)
+
+
+# ---------------------------------------------------------------- restart recovery
+
+def test_a_restarted_lobby_pays_every_seat_back_at_its_last_checkpoint(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 60)
+    tokens = {0: ta, 1: tb}
+    env.room.start_table()
+    env.finish_hand(tokens)
+    env.next_hand()                                       # a second hand is now in progress
+    checkpointed = [env.on_chain_stack(a), env.on_chain_stack(b)]
+    old_table = env.room.table_bytes
+    assert env.escrow.functions.isSeated(a).call()        # chips are locked at the dead table
+
+    restarted = env.new_lobby()                           # process restart: all memory gone
+
+    assert not env.escrow.functions.isSeated(a).call()
+    assert not env.escrow.functions.isSeated(b).call()
+    assert [env.balance(a), env.balance(b)] == [checkpointed[0], checkpointed[1] + 40]
+    assert env.in_play() == 100 * len(env.players)
+    assert env.bank.pot_of(old_table) == 0
+    assert old_table not in restarted.journal.unclosed()
+    recovered = [e for e in restarted.audit_log if e["kind"] == "escrow-recovered"]
+    assert {e["wallet"] for e in recovered} == {a, b}
+    assert restarted.rooms[1].table_bytes != old_table    # the new table is a fresh one
+
+
+def test_a_buy_in_that_was_never_claimed_is_refunded_after_a_restart(env):
+    wallet = env.wallet()
+    env.buy_in(wallet, 70)
+    assert env.balance(wallet) == 30
+    env.new_lobby()
+    assert env.balance(wallet) == 100 and not env.escrow.functions.isSeated(wallet).call()
+
+
+def test_the_sweep_never_touches_a_table_that_is_running(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    env.room.start_table()
+    assert env.lobby.sweep_escrow(now=10 ** 12) == []
+    assert env.escrow.functions.isSeated(a).call() and env.escrow.functions.isSeated(b).call()
+
+
+def test_a_finished_table_is_closed_in_the_journal_once_it_is_empty(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    tokens = {0: ta, 1: tb}
+    env.room.start_table()
+    env.finish_hand(tokens)
+    env.room.release(ta)
+    env.room.release(tb)
+    env.room.session.done = True
+    env.room.clear_seats_if_done()
+    assert env.bank.pot_of(env.room.table_bytes) == 0
+    assert env.lobby.sweep_escrow(now=0) == []            # inside the grace period: left alone
+    assert env.lobby.sweep_escrow(now=10 ** 12) == [env.room.table_bytes]
+    assert env.room.table_bytes not in env.lobby.journal.unclosed()

@@ -634,3 +634,22 @@ def test_a_claim_hands_the_agent_a_watch_link():
         assert auth_session.redeem_handoff(code) is None      # single use
     finally:
         auth_session._clear_all()
+
+
+def test_a_settled_hand_reaches_the_live_stats_exactly_once(tmp_path):
+    """act_for and the poll loop share one cursor, so a hand is never recorded twice."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=50, seconds=100, bots=False, fast=True,
+                  tournament=True)
+    room = lobby.rooms[1]
+    a = room.claim(0, "play", "Ada", WALLET)
+    b = room.claim(1, "play", "Bob", WALLET2)
+    room.start_table()
+    tokens = {0: a["token"], 1: b["token"]}
+    seen = []
+    with patch("gateway.lobby._record_hand", lambda wallet, demo, delta, won: seen.append(wallet)):
+        while not room.session.records:
+            seat = room.session.turn_info()["acting_seat"]
+            room.act_for(tokens[seat], "fold")
+        room._drain_new_records(room._last_drained)      # what the poll loop does a moment later
+        room._drain_new_records(room._last_drained)
+    assert sorted(seen) == sorted([WALLET, WALLET2])

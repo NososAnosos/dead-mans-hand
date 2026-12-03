@@ -918,14 +918,21 @@ class Lobby:
         # ``escrow_tables`` every table is one.
         self.bank = bank
         self.escrow_default = bool(escrow_tables and bank is not None)
-        from escrow.table_bank import ChainQueue
+        from escrow.table_bank import ChainQueue, EscrowJournal
         self.chain_queue = ChainQueue(sync=escrow_sync)
+        # Every escrow table id is journaled on disk, so after a restart the lobby
+        # knows which tables may still hold chips and can pay the seats back.
+        self.journal = EscrowJournal(self.state_dir / "escrow-tables.json") if bank is not None else None
+        self._sweeping = set()
         self.rooms = {}
         self._next_id = 1
         self.audit_log = []
         self.record_path = self.state_dir / "lobby-record.json"
         self.strategies_dir = self.state_dir / "strategies"
         self.strategies_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # A restart voids every table that was running: pay back whoever the journal
+        # says may still be seated, before the first new table opens.
+        self.sweep_escrow()
         self.spawn_table()
 
     def spawn_table(self, seats=None, bots=None, escrow=None):
@@ -944,8 +951,60 @@ class Lobby:
             personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
             tournament=self.tournament, escrow=escrow,
         )
+        if escrow:
+            # Journaled before the table id is published, so no deposit can exist
+            # at a table the journal does not know about.
+            self.journal.open(self.rooms[table_id].table_bytes)
         self.audit(table_id, "table-opened", seats=seats, bots=bots, escrow=escrow)
         return table_id
+
+    def sweep_escrow(self, *, grace=30.0, now=None):
+        """Pay back any journaled escrow table that nobody is running.
+
+        A table is swept when its room is gone (lobby restarted, table pruned) or
+        its room has finished and holds no escrowed seat any more. Each sweep
+        cashes every seat still open on-chain out at its last checkpointed stack,
+        then closes the journal entry once the table is verified empty.
+        """
+        if self.bank is None or self.journal is None:
+            return []
+        now = time.time() if now is None else now
+        live = {r.table_bytes: r for r in self.rooms.values() if r.escrow}
+        queued = []
+        for table in self.journal.unclosed():
+            room = live.get(table)
+            if room is not None:
+                finished = room.session.done and not room.seat_wallet and not room.claims
+                if not finished or now - room.created_at < grace:
+                    continue
+            if table in self._sweeping:
+                continue
+            self._sweeping.add(table)
+            queued.append(table)
+            self._sweep_one(table)
+        return queued
+
+    def _sweep_one(self, table):
+        bank = self.bank
+        hexed = "0x" + table.hex()
+
+        def job():
+            paid = bank.recover_table(table)
+            if bank.pot_of(table) == 0:
+                self.journal.close(table)
+            return {"kind": "sweep", "table": hexed, "paid": paid}
+
+        def done(result):
+            self._sweeping.discard(table)
+            for entry in result["paid"]:
+                self.audit(0, "escrow-recovered", table=hexed, wallet=entry["wallet"],
+                           amount=entry["amount"], tx=entry["tx"])
+
+        def failed(err):
+            self._sweeping.discard(table)
+            self.audit(0, "escrow-error", what="sweep", table=hexed, error=str(err)[:300])
+
+        self.chain_queue.submit(job, on_result=done, on_error=failed)
 
     def prune_tables(self, now=None):
         """Close stale tables so the directory does not fill with dead rooms.
@@ -1006,7 +1065,8 @@ class Lobby:
         for room in self.rooms.values():
             room.end_if_abandoned()
             room.clear_seats_if_done()
-        return {"tables": [room.summary() for room in self.rooms.values()]}
+        return {"tables": [room.summary() for room in self.rooms.values()],
+                "escrow_available": self.bank is not None}
 
 
 def lobby_handler(lobby):
@@ -1411,6 +1471,9 @@ def main():
     parser.add_argument("--escrow", action="store_true",
                         help="open every table as an on-chain escrow table (Base Sepolia, needs the "
                              "house settler key in .env); bots are off and each seat needs a buy-in")
+    parser.add_argument("--allow-escrow", action="store_true",
+                        help="make escrow tables available (POST /tables with escrow:true) while the "
+                             "default tables stay practice tables; needs the house settler key in .env")
     parser.add_argument("--min-buy-in", type=int, default=20, help="smallest escrow buy-in, in chips")
     parser.add_argument("--max-buy-in", type=int, default=100, help="largest escrow buy-in, in chips")
     parser.add_argument("--model", help="use an OpenAI-compatible LLM for the 6 persona bot seats")
@@ -1434,7 +1497,7 @@ def main():
         chain_bridge = None
 
     bank = None
-    if args.escrow:
+    if args.escrow or args.allow_escrow:
         from escrow.table_bank import TableBank
         bank = TableBank.from_deployment(min_buy_in=args.min_buy_in, max_buy_in=args.max_buy_in)
 
@@ -1446,6 +1509,15 @@ def main():
                   bank=bank, escrow_tables=args.escrow)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
+    if bank is not None:
+        def sweeper():
+            while True:
+                time.sleep(60)
+                try:
+                    lobby.sweep_escrow()
+                except Exception as err:  # the sweep must never end the service
+                    lobby.audit(0, "escrow-error", what="sweep loop", error=str(err)[:300])
+        threading.Thread(target=sweeper, name="escrow-sweeper", daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))
     fill = "empty seats, agents connect" if args.no_bots else "bot-filled"
     print(f"Lobby on http://{args.host}:{server.server_port}/ ({len(lobby.rooms)} table(s), "
