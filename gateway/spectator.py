@@ -108,7 +108,8 @@ class ReplaySource:
 
     mode = "replay"
 
-    def __init__(self, transcript, interval=1.2, settle_pause=4.0, loop=False, label=None):
+    def __init__(self, transcript, interval=1.2, settle_pause=4.0, loop=False, label=None,
+                 names=None):
         if isinstance(transcript, (str, Path)):
             path = Path(transcript)
             label = label or path.name
@@ -142,12 +143,14 @@ class ReplaySource:
         self.settle_pause = settle_pause
         self.loop = loop
         self.label = label or "transcript"
+        self.names = list(names) if names else None
 
     def meta(self):
         seats = self.session.get("seats") or len(self.hands[0]["history"][0]["stacks"])
         return {"mode": self.mode, "source": self.label, "seats": seats,
-                "names": self.session.get("roles"), "loop": self.loop,
-                "network": self.network, "receipts": bool(self.receipts)}
+                "names": self.names or self.session.get("roles"), "loop": self.loop,
+                "network": self.network, "receipts": bool(self.receipts),
+                "bots": bool(self.names)}
 
     def pause_after(self, event):
         return self.settle_pause if event["type"] == "settled" else self.interval
@@ -156,8 +159,21 @@ class ReplaySource:
         def items():
             for _ in itertools.count() if self.loop else range(1):
                 for record in self.hands:
+                    # Table chat rides with the action it was said on: the chat
+                    # entries carry a turn, which counts this hand's actions.
+                    chats = list(record.get("chat") or [])
+                    ci, actions = 0, 0
                     for event in record["history"]:
                         yield record["hand_id"], event
+                        if event["type"] == "action":
+                            actions += 1
+                            while ci < len(chats) and chats[ci].get("turn", 0) <= actions:
+                                yield record["hand_id"], dict(chats[ci], type="chat")
+                                ci += 1
+                        elif event["type"] == "settled":
+                            for msg in chats[ci:]:
+                                yield record["hand_id"], dict(msg, type="chat")
+                            ci = len(chats)
                     receipt = self.receipts.get(record["hand_id"])
                     if receipt is not None:
                         yield record["hand_id"], receipt
@@ -592,7 +608,7 @@ def main():
     parser.add_argument("--agents", nargs="+", choices=["house", "guest", "chaos"],
                         help="live: launch reference agent processes with these roles (cycled)")
     parser.add_argument("--names", nargs="+",
-                        help="live: seat labels for the page (who drives each seat)")
+                        help="seat labels for the page (who drives each seat); replay too")
     parser.add_argument("--omniscient", action="store_true",
                         help="live: observer view; stream every seat's hole cards (never for public use)")
     parser.add_argument("--whisper", action="store_true",
@@ -620,7 +636,8 @@ def main():
 
     if args.live:
         return _run_live(args)
-    source = ReplaySource(args.replay or DEFAULT_FIXTURE, args.interval, args.settle_pause, args.loop)
+    source = ReplaySource(args.replay or DEFAULT_FIXTURE, args.interval, args.settle_pause,
+                          args.loop, names=args.names)
     server = ThreadingHTTPServer((args.host, args.port), spectator_handler(source))
     print(f"Spectator on http://{args.host}:{server.server_port}/ (replay: {source.label})", flush=True)
     try:

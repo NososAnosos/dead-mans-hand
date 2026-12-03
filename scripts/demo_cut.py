@@ -39,7 +39,7 @@ def pick(hands, max_seconds, tail_cap=26.0, head=6.0, title=3.0, outro=5.0):
     return chosen, used
 
 
-def render(run: Path, clips, title_card, head_clip, outro_clip, out: Path):
+def render(run: Path, clips, title_card, head_clip, outro_clip, out: Path, opener: Path | None = None):
     video = run / "page.mp4"
     parts = []
     if title_card:
@@ -82,6 +82,17 @@ def render(run: Path, clips, title_card, head_clip, outro_clip, out: Path):
         labels.append(f"[{idx}:v]")
         idx += 1
 
+    if opener is not None:
+        subprocess.run([
+            "ffmpeg", "-y", "-v", "error", "-i", str(opener), "-an",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-vf", f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,fps=30",
+            str(out.parent / f"part{idx:02d}.mp4"),
+        ], check=True)
+        inputs += ["-i", str(out.parent / f"part{idx:02d}.mp4")]
+        labels.append(f"[{idx}:v]")
+        idx += 1
+
     for clip in [head_clip] + clips + [outro_clip]:
         start, dur = clip
         subprocess.run([
@@ -110,6 +121,8 @@ def main():
     parser.add_argument("--max", type=float, default=175.0, help="target length in seconds")
     parser.add_argument("--out", default="demo-cut.mp4")
     parser.add_argument("--no-title", action="store_true")
+    parser.add_argument("--opener", type=Path,
+                        help="a short recording to use as the opening instead of the first six seconds")
     args = parser.parse_args()
 
     run = args.run.resolve()
@@ -125,7 +138,16 @@ def main():
                   "  ·  ".join(f"{r['name']}" for r in roster[3:])],
     }
 
-    chosen, used = pick(hands, args.max)
+    opener_seconds = 6.0
+    if args.opener:
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "csv=p=0", str(args.opener)],
+                               capture_output=True, text=True, check=False)
+        try:
+            opener_seconds = float(probe.stdout.strip())
+        except ValueError:
+            opener_seconds = 6.0
+    chosen, used = pick(hands, args.max, head=opener_seconds)
     clips = []
     for hand, tail in chosen:
         start = max(hand["start"], hand["end"] - tail)
@@ -136,9 +158,9 @@ def main():
     outro_clip = (max(0.0, last["end"] - 5.0), 5.0)
 
     out = run / args.out
-    render(run, clips, title_card, head_clip, outro_clip, out)
+    render(run, clips, title_card, head_clip, outro_clip, out, opener=args.opener)
 
-    total = (title_card["seconds"] if title_card else 0) + 6.0 + sum(d for _s, d in clips) + 5.0
+    total = (title_card["seconds"] if title_card else 0) + opener_seconds + sum(d for _s, d in clips) + 5.0
     print(f"{out}  ~{total:.0f}s")
     for (hand, _tail), (start, dur) in zip(chosen, clips):
         print(f"  hand {hand['hand']:>2}  {start:>6.0f}s +{dur:>4.0f}s  pot {hand['pot']:>5}  "
