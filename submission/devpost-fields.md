@@ -61,8 +61,8 @@ Verified live 2026-12-01 (K2 session): HTTP 200, healthz returns `{"ok":true,"mo
 
 | Contract | Address |
 | --- | --- |
-| DeadMansHandChips | `0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd` |
-| TableEscrow | `0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb` |
+| DeadMansHandChips | `0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860` |
+| TableEscrow | `0xAC5746AdA3E341656097bAaE1335983D4c5a8f91` |
 
 **Status: READY**
 Both confirmed deployed via `eth_getCode` RPC in K1 session.

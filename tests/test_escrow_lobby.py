@@ -1,0 +1,265 @@
+"""Escrow tables: buy in on-chain, play, and get paid out of the escrow on exit.
+
+Runs the real lobby against the real contracts on the in-process EVM, with the
+chain queue in synchronous mode so every checkpoint and payout is on-chain by
+the time the call that triggered it returns.
+"""
+
+import pytest
+from eth_account import Account
+from web3 import Web3
+
+from escrow.chain import Chain
+from escrow.live import deploy_contracts, load_deployment
+from escrow.table_bank import TableBank
+from gateway.lobby import Lobby
+from gateway.session import Reject
+
+GAS = Web3.to_wei(0.01, "ether")
+
+
+class Env:
+    def __init__(self, tmp_path):
+        self.chain = Chain.local_tester(log=lambda message: None)
+        w3 = self.chain.w3
+        self.house = self.chain.add_signer(Web3.to_hex(Account.create().key))
+        tx = w3.eth.send_transaction({"from": w3.eth.accounts[0], "to": self.house,
+                                      "value": Web3.to_wei(10, "ether")})
+        w3.eth.wait_for_transaction_receipt(tx)
+        deploy_contracts(self.chain, self.house, path=tmp_path / "deployment.json")
+        self.chips, self.escrow, _ = load_deployment(self.chain, tmp_path / "deployment.json")
+        self.bank = TableBank(self.chain, self.chips, self.escrow, self.house)
+        self.lobby = Lobby(tmp_path / "state", seats=3, hands=500, seconds=100, bots=False, fast=True,
+                           claim_ttl=60, bank=self.bank, escrow_tables=True, escrow_sync=True)
+        self.room = self.lobby.rooms[1]
+        self.players = []
+
+    def wallet(self):
+        address = self.chain.add_signer(Web3.to_hex(Account.create().key))
+        self.chain.send_gas("gas", sender=self.house, to=address, wei=GAS)
+        self.chain.transact("register", self.chips, "register", sender=address)
+        self.players.append(address)
+        return address
+
+    def buy_in(self, wallet, amount, room=None):
+        room = room or self.room
+        self.chain.transact("approve", self.chips, "approve", self.escrow.address, amount, sender=wallet)
+        self.chain.transact("seat", self.escrow, "seat", room.table_bytes, amount, sender=wallet)
+
+    def sit(self, seat, amount, name=None):
+        wallet = self.wallet()
+        self.buy_in(wallet, amount)
+        claim = self.room.claim(seat, "play", name or f"P{seat}", wallet)
+        return wallet, claim["token"]
+
+    def balance(self, wallet):
+        return int(self.chips.functions.balanceOf(wallet).call())
+
+    def on_chain_stack(self, wallet):
+        return self.bank.stack_of(self.room.table_bytes, wallet)
+
+    def in_play(self):
+        """Every chip: wallets plus the escrow's pot for this table. Each wallet starts with
+        100 faucet chips, so this must equal 100 per wallet at every step."""
+        return sum(self.balance(w) for w in self.players) + self.bank.pot_of(self.room.table_bytes)
+
+    def finish_hand(self, tokens):
+        """Everyone to act folds until the hand settles; the next deal waits on the clock."""
+        session = self.room.session
+        done = len(session.records)
+        for _ in range(10):
+            if len(session.records) > done:
+                return
+            self.room.act_for(tokens[session.turn_info()["acting_seat"]], "fold")
+        raise AssertionError("hand did not settle")
+
+    def next_hand(self):
+        """Let the clock run out once: the next hand is dealt, or one timed-out action is taken."""
+        session = self.room.session
+        session.deadline = session.clock() - 1e-3
+        session.tick()
+
+
+@pytest.fixture
+def env(tmp_path):
+    return Env(tmp_path)
+
+
+def ledger(room, kind):
+    return [e for e in room.escrow_ledger if e["kind"] == kind]
+
+
+def test_a_table_cannot_be_claimed_without_an_on_chain_buy_in(env):
+    wallet = env.wallet()
+    with pytest.raises(Reject) as err:
+        env.room.claim(0, "play", "Ada", wallet)
+    assert err.value.status == 402
+    info = err.value.extra["escrow"]
+    assert info["escrow"] == env.escrow.address and info["table_id"] == "0x" + env.room.table_bytes.hex()
+    assert env.room.claims == {}
+
+
+def test_escrow_tables_refuse_demo_coach_bots_and_double_seats(env):
+    wallet = env.wallet()
+    env.buy_in(wallet, 50)
+    with pytest.raises(Reject, match="wallet that holds chips"):
+        env.room.claim(0, "play", "Demo", wallet, is_demo=True)
+    with pytest.raises(Reject, match="no house bot"):
+        env.room.claim(0, "coach", "Coach", wallet)
+    assert env.room.fill_house() == []
+    env.room.claim(0, "play", "Ada", wallet)
+    with pytest.raises(Reject, match="already holds a seat"):
+        env.room.claim(1, "play", "Ada again", wallet)
+
+
+def test_claiming_a_seat_gives_it_the_escrowed_stack(env):
+    wallet, _ = env.sit(0, 60)
+    assert env.room.session.table_stacks[0] == 60
+    assert env.room.seat_wallet == {0: wallet}
+    assert env.balance(wallet) == 40
+    assert env.room.summary()["escrow"]["seats"] == {"0": wallet}
+
+
+def test_each_settled_hand_is_checkpointed_and_chips_are_conserved(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 60)
+    tokens = {0: ta, 1: tb}
+    env.room.start_table()
+    for _ in range(4):
+        env.finish_hand(tokens)
+        env.next_hand()
+    stacks = env.room.session.table_stacks
+    assert [env.on_chain_stack(a), env.on_chain_stack(b)] == [stacks[0], stacks[1]]
+    assert stacks[0] + stacks[1] == 160
+    assert len(ledger(env.room, "checkpoint")) == 4
+    assert env.in_play() == 100 * len(env.players)
+
+
+def test_release_between_hands_pays_the_stack_out_while_the_other_seat_plays_on(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    (c, tc) = env.sit(2, 100)
+    tokens = {0: ta, 1: tb, 2: tc}
+    env.room.start_table()
+    env.finish_hand(tokens)
+    settled = list(env.room.session.table_stacks)
+    before = env.balance(a)
+    env.room.release(ta)
+
+    assert env.balance(a) == before + settled[0]
+    assert not env.escrow.functions.isSeated(a).call()
+    assert ledger(env.room, "cash-out")[-1]["wallet"] == a
+    assert ledger(env.room, "cash-out")[-1]["amount"] == settled[0]
+    # The other two are still seated and the table's pot shrank by exactly that stack.
+    assert env.bank.pot_of(env.room.table_bytes) == 300 - settled[0]
+    assert {b, c} <= set(env.escrow.functions.seats(env.room.table_bytes).call())
+    assert env.in_play() == 100 * len(env.players)
+
+
+def test_release_mid_hand_waits_for_the_hand_then_pays_the_post_hand_stack(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    (c, tc) = env.sit(2, 100)
+    tokens = {0: ta, 1: tb, 2: tc}
+    env.room.start_table()
+    session = env.room.session
+    assert session.turn_info()["acting_seat"] is not None
+
+    env.room.release(ta)                                  # mid-hand: nothing paid yet
+    assert env.escrow.functions.isSeated(a).call()
+    assert 0 in session.leaving and ledger(env.room, "cash-out") == []
+
+    for _ in range(8):                                    # the hand plays out; the leaver times out
+        env.next_hand()
+        env.room._drain_new_records(env.room._last_drained)
+        if ledger(env.room, "cash-out"):
+            break
+    paid = ledger(env.room, "cash-out")
+    assert paid and paid[0]["wallet"] == a
+    assert env.balance(a) == paid[0]["amount"] <= 300
+    assert not env.escrow.functions.isSeated(a).call()
+    assert env.in_play() == 100 * len(env.players)
+    # The two who stayed keep their seats and keep playing.
+    assert {b, c} <= set(env.escrow.functions.seats(env.room.table_bytes).call())
+
+
+def test_an_idle_crashed_player_is_paid_out_by_the_claim_expiry(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    env.room.start_table()
+    env.room.claims[1]["last_act"] = 10 ** 12             # b stays active
+    env.room.claims[0]["last_act"] = 1                    # a went silent long ago
+    session = env.room.session
+    assert env.room.expire_idle_claims(now=1000) == [0]
+    for _ in range(8):
+        env.next_hand()
+        env.room._drain_new_records(env.room._last_drained)
+        if ledger(env.room, "cash-out"):
+            break
+    assert [e["wallet"] for e in ledger(env.room, "cash-out")] == [a]
+    assert not env.escrow.functions.isSeated(a).call()
+    assert env.in_play() == 100 * len(env.players)
+
+
+def test_a_bust_frees_the_seat_and_a_finished_table_pays_the_winner(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    tokens = {0: ta, 1: tb}
+    env.room.start_table()
+    for _ in range(40):
+        if env.room.session.done:
+            break
+        seat = env.room.session.turn_info()["acting_seat"]
+        if seat is None:
+            env.room.session.tick()
+            continue
+        obs = env.room.session.observe(seat)
+        action = "call" if obs["legal"]["call_amount"] else "check"
+        try:
+            env.room.act_for(tokens[seat], "all_in" if obs["legal"]["can_all_in"] else action)
+        except Reject:
+            env.room.act_for(tokens[seat], action)
+    assert env.room.session.done
+    env.lobby.summary()                                   # finishing a table settles its remaining seats
+    assert env.bank.pot_of(env.room.table_bytes) == 0
+    assert env.in_play() == 100 * len(env.players)
+    assert env.balance(a) + env.balance(b) == 200
+    assert not env.escrow.functions.isSeated(a).call()
+    assert not env.escrow.functions.isSeated(b).call()
+    assert ledger(env.room, "error") == []
+
+
+def test_a_late_arrival_is_dealt_in_with_their_own_escrowed_stack(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    tokens = {0: ta, 1: tb}
+    env.room.start_table()
+    env.finish_hand(tokens)
+    c, tc = env.sit(2, 40)
+    tokens[2] = tc
+    assert env.room.session.table_stacks[2] == 40
+    env.next_hand()
+    env.finish_hand(tokens)
+    assert ledger(env.room, "error") == []
+    assert env.on_chain_stack(c) == env.room.session.table_stacks[2]
+    assert env.in_play() == 100 * len(env.players)
+
+
+def test_a_seat_cannot_be_reclaimed_while_its_last_player_is_paying_out(env):
+    (a, ta), (b, tb) = env.sit(0, 100), env.sit(1, 100)
+    env.sit(2, 100)
+    env.room.start_table()
+    env.room.release(ta)
+    newcomer = env.wallet()
+    env.buy_in(newcomer, 50)
+    with pytest.raises(Reject, match="paying out"):
+        env.room.claim(0, "play", "New", newcomer)
+
+
+def test_practice_tables_still_forfeit_and_never_touch_the_chain(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False)
+    room = lobby.rooms[1]
+    assert room.escrow is False and "escrow" not in room.summary()
+    got = room.claim(0, "play", "Ada", "0x" + "11" * 20)
+    room.release(got["token"])
+    assert room.session.departed == {} and 0 in room.session.sitting_out and not room.escrow_ledger
+
+
+def test_a_lobby_without_a_bank_refuses_escrow_tables(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False)
+    with pytest.raises(ValueError, match="no escrow bank"):
+        lobby.spawn_table(escrow=True)

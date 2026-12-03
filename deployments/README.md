@@ -8,6 +8,7 @@ Every file in this directory is public and safe to commit: addresses, transactio
 | `abi/*.json` | the deploy step | ABIs for `DeadMansHandChips` and `TableEscrow` |
 | `archive/` | `deploy_testnet --force` | Earlier deployment records, kept when a new pair replaces them |
 | `base-sepolia-judges.json` | `python -m scripts.judge_wallets` | Judge wallet addresses with their gas and faucet-registration transactions |
+| `evidence/escrow-exit-live-*.json` | `python -m scripts.escrow_agent` against `gateway.lobby --escrow` | A live escrow table: on-chain buy-ins, per-hand checkpoints, a disconnect payout and a table-close payout, with final balances read back from the chain |
 | `evidence/phase2-exit-*.json` | `./run-live-rehearsal.sh` | Verdict for each Phase 2 exit clause, with every transaction and BaseScan link |
 
 Chips are play money with no cash value. They can't be transferred wallet to wallet. They move only as pot settlement through the escrow. Nothing in this project runs on mainnet.

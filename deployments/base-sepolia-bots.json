@@ -1,8 +1,8 @@
 {
   "schema": "dmh.bot-wallets/1",
   "chain_id": 84532,
-  "updated_at": "2026-11-28T00:30:10Z",
-  "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd",
+  "updated_at": "2026-12-03T04:03:11Z",
+  "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860",
   "secrets_file": ".bot-wallets.env",
   "note": "Public Base Sepolia addresses for each bot persona. Keys live only in the gitignored 0600 secrets file.",
   "bots": [
@@ -11,7 +11,7 @@
       "name": "Marrow (TAG)",
       "address": "0x7d339bDeEcd442742976400707CD0A178B51cE27",
       "url": "https://sepolia.basescan.org/address/0x7d339bDeEcd442742976400707CD0A178B51cE27",
-      "eth": "0.001999122470147124",
+      "eth": "0.001993205795838357",
       "chips": 100,
       "txs": [
         {
@@ -25,6 +25,12 @@
           "tx": "0xd8626003fe667846014e318ab176e414d00fdb40f355a32f8cf240ee228e747f",
           "url": "https://sepolia.basescan.org/tx/0xd8626003fe667846014e318ab176e414d00fdb40f355a32f8cf240ee228e747f",
           "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0xa680382e69a96112d02833625949722bfad9ed4aa582727d027d102afaf7e5d1",
+          "url": "https://sepolia.basescan.org/tx/0xa680382e69a96112d02833625949722bfad9ed4aa582727d027d102afaf7e5d1",
+          "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860"
         }
       ]
     },
@@ -33,7 +39,7 @@
       "name": "Vesper (LAG)",
       "address": "0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
       "url": "https://sepolia.basescan.org/address/0x02eE5615c0e66E32724033d3352dF5b3E6ba733B",
-      "eth": "0.001999112843977257",
+      "eth": "0.001994862411669294",
       "chips": 100,
       "txs": [
         {
@@ -47,6 +53,12 @@
           "tx": "0x84697a9974fc58cc2d92773b3c78955b119a5d449362dae44315f6c35632bf27",
           "url": "https://sepolia.basescan.org/tx/0x84697a9974fc58cc2d92773b3c78955b119a5d449362dae44315f6c35632bf27",
           "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x0189f37010949e0c0999bc269136ce39c27eb7801e48035ec2cc8fe527bd7a64",
+          "url": "https://sepolia.basescan.org/tx/0x0189f37010949e0c0999bc269136ce39c27eb7801e48035ec2cc8fe527bd7a64",
+          "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860"
         }
       ]
     },
@@ -55,7 +67,7 @@
       "name": "Bramble (Trap)",
       "address": "0x5f2122AECE4111dbaCD94250A9D6c7c82CA7b3b6",
       "url": "https://sepolia.basescan.org/address/0x5f2122AECE4111dbaCD94250A9D6c7c82CA7b3b6",
-      "eth": "0.001999112843977257",
+      "eth": "0.001995361314474013",
       "chips": 100,
       "txs": [
         {
@@ -69,6 +81,12 @@
           "tx": "0xf88349328799d7c2f2603bb6bc5e7133517fa13c53f79dfebe661776139b4a3a",
           "url": "https://sepolia.basescan.org/tx/0xf88349328799d7c2f2603bb6bc5e7133517fa13c53f79dfebe661776139b4a3a",
           "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0xd5c8a9a2829184f52bbbafe2098959c87cd78f5fa909992554138a07cfd23d86",
+          "url": "https://sepolia.basescan.org/tx/0xd5c8a9a2829184f52bbbafe2098959c87cd78f5fa909992554138a07cfd23d86",
+          "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860"
         }
       ]
     },
@@ -77,7 +95,7 @@
       "name": "Cinder (Math)",
       "address": "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
       "url": "https://sepolia.basescan.org/address/0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
-      "eth": "0.001999112843977257",
+      "eth": "0.001996769784445798",
       "chips": 100,
       "txs": [
         {
@@ -91,6 +109,12 @@
           "tx": "0x194e6f029012c68e6cf3745a37645559540cd8c3440b015b82cedfe38b02f76a",
           "url": "https://sepolia.basescan.org/tx/0x194e6f029012c68e6cf3745a37645559540cd8c3440b015b82cedfe38b02f76a",
           "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x9af04db63bca6a193734e8e0ba6eb295442e2573bb3a3c527e0b68faf5591ed7",
+          "url": "https://sepolia.basescan.org/tx/0x9af04db63bca6a193734e8e0ba6eb295442e2573bb3a3c527e0b68faf5591ed7",
+          "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860"
         }
       ]
     },
@@ -99,7 +123,7 @@
       "name": "Hex (Maniac)",
       "address": "0x98815a9D3d7d83306001262cB249234260c18875",
       "url": "https://sepolia.basescan.org/address/0x98815a9D3d7d83306001262cB249234260c18875",
-      "eth": "0.001999092591996648",
+      "eth": "0.001998496323996487",
       "chips": 100,
       "txs": [
         {
@@ -113,6 +137,12 @@
           "tx": "0x46d31b7a32f023a9dbe6b26f6e65fce4f1bf93d11806081d5e7e67c520a18ed7",
           "url": "https://sepolia.basescan.org/tx/0x46d31b7a32f023a9dbe6b26f6e65fce4f1bf93d11806081d5e7e67c520a18ed7",
           "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x213f51da1aa361654e4bacd4ad7b056ff150bf4ca0c7523100764670a0b06b94",
+          "url": "https://sepolia.basescan.org/tx/0x213f51da1aa361654e4bacd4ad7b056ff150bf4ca0c7523100764670a0b06b94",
+          "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860"
         }
       ]
     },
@@ -121,7 +151,7 @@
       "name": "Base (Control)",
       "address": "0x4D67AC916Ccbf3875d1f330041F1FA53744D8692",
       "url": "https://sepolia.basescan.org/address/0x4D67AC916Ccbf3875d1f330041F1FA53744D8692",
-      "eth": "0.001999092591996648",
+      "eth": "0.001998496323996487",
       "chips": 100,
       "txs": [
         {
@@ -135,6 +165,12 @@
           "tx": "0xb976d26c44dd8ed91d902fe83ead669c4c2ae3d0458b0d78aa32eb93e7a161c0",
           "url": "https://sepolia.basescan.org/tx/0xb976d26c44dd8ed91d902fe83ead669c4c2ae3d0458b0d78aa32eb93e7a161c0",
           "chips_contract": "0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd"
+        },
+        {
+          "step": "faucet-register",
+          "tx": "0x13dd94173f4d7dc8f9d45dfaaf42e8f4f36456bdc9098b9c3aee8bc7ad36eeea",
+          "url": "https://sepolia.basescan.org/tx/0x13dd94173f4d7dc8f9d45dfaaf42e8f4f36456bdc9098b9c3aee8bc7ad36eeea",
+          "chips_contract": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860"
         }
       ]
     }

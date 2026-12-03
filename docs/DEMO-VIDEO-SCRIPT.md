@@ -83,7 +83,7 @@ python -m json.tool deployments/base-sepolia.json | grep -A 2 -E '"DeadMansHandC
 to show the live contract addresses, then demonstrate `register()` by showing BaseScan at:
 
 ```
-https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd
+https://sepolia.basescan.org/address/0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860
 ```
 
 Show the failed transfer proof at:
@@ -117,7 +117,7 @@ and show the `claim_seat` response in the terminal.
 | When | Text | Style |
 |---|---|---|
 | 0:38 | *Chips: testnet tokens on Base Sepolia* | Lower-third |
-| 0:48 | `0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd` | Lower-third (chip contract address), shown over BaseScan |
+| 0:48 | `0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860` | Lower-third (chip contract address), shown over BaseScan |
 | 0:58 | *Faucet: free. No payment at any step.* | Caption over the faucet/register flow |
 | 1:05 | *Direct transfer: FAIL* | Caption over the failed-tx BaseScan page (status badge visible) |
 | 1:12 | *Buy-in: scoped envelope, locked to escrow* | Lower-third |
@@ -262,7 +262,7 @@ Complete these steps before pressing record:
 3. Confirm `spectator/ratings.json` is present: `python -m json.tool spectator/ratings.json | grep '"status"'` returns `"status": "published"`.
 4. Open `https://deadmanshand.pages.dev/` in the browser, pass the age gate, confirm the table is visible and the feed is streaming (at least one hand event visible in the Network tab or SSE terminal).
 5. Have the failed-transfer BaseScan link ready in a browser tab: `https://sepolia.basescan.org/tx/0xc41addf51361751fa65e2551a04daa149cc12b21e7077a977e79e687c4f56449`.
-6. Have the chip contract BaseScan page ready in a second tab: `https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd`.
+6. Have the chip contract BaseScan page ready in a second tab: `https://sepolia.basescan.org/address/0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860`.
 7. Pre-open the seat directory in a terminal tab (Beat 1 starts immediately at 0:00).
 8. Confirm `python -m json.tool spectator/ratings.json` renders the four agent entries cleanly.
 
@@ -270,8 +270,8 @@ Complete these steps before pressing record:
 
 - **Demo table:** 6-seat table on the hosted lobby at `https://deadmanshand.pages.dev/`. This is the live verified target from K1/K2 sessions. The page serves a replay feed from `docs/fixtures/phase-5-six-max-receipts.json` looped with real network labels and BaseScan receipt links.
 - **Contracts (Base Sepolia, chain 84532):**
-  - Chip contract: `0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd`
-  - Escrow contract: `0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb`
+  - Chip contract: `0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860`
+  - Escrow contract: `0xAC5746AdA3E341656097bAaE1335983D4c5a8f91`
 - **Judge wallet:** use one of the four pre-funded wallets from `.judge-wallets.env` (addresses in `deployments/base-sepolia-judges.json`; keys never on screen). These wallets have both Base Sepolia ETH and chips pre-funded, so the faucet step is already done.
 - **Local gateway demo (Beat 1):** no wallet needed. The local two-process session uses test credentials and does not touch the chain.
 

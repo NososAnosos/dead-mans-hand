@@ -83,7 +83,7 @@ def main(argv=None) -> None:
         return
     print(f"sent {Web3.from_wei(topup, 'ether')} ETH")
     print(f"tx: {record.url}")
-    print("next, from the funded wallet: register() on 0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd")
+    print("next, from the funded wallet: register() on 0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860")
 
 
 if __name__ == "__main__":

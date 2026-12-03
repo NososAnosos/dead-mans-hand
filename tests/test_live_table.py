@@ -15,7 +15,7 @@ from tests.test_chain_transport import FakeEnvelopes, fund, local_house
 def live_env():
     chain, house = local_house()
     chips, _ = chain.deploy("chips", "DeadMansHandChips", sender=house)
-    escrow, _ = chain.deploy("escrow", "TableEscrow", chips.address, house, sender=house)
+    escrow, _ = chain.deploy("escrow", "TableEscrow", chips.address, house, 600, sender=house)
     chain.transact("wire", chips, "setEscrow", escrow.address, sender=house)
     return chain, house, chips, escrow
 

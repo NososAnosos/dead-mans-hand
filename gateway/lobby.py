@@ -16,9 +16,12 @@ door, and it is seat-gated). When every seat at a table is claimed, a
 fresh bot-filled table opens automatically. All claims, coaching and
 table-chat sends are written to the lobby audit record.
 
-Chips are practice stacks. Wallet addresses are seat identity for the
-testnet build; funded buy-ins remain in escrow/live_table.py, and no
-claim here moves real or testnet funds.
+Chips are practice stacks unless the lobby runs with --escrow. On an escrow
+table (Base Sepolia, testnet only) a seat is claimed by a wallet that has
+already bought in through TableEscrow.seat(); each settled hand is
+checkpointed on-chain, and releasing the seat, an idle expiry or a crashed
+player pays the stack back out of the escrow instead of forfeiting it.
+Practice tables move no funds.
 """
 
 import argparse
@@ -88,8 +91,19 @@ def _hash(token):
 class Room:
     def __init__(self, lobby, table_id, seats=6, hands=200, seconds=5.0, bots=True,
                  model=None, model_port=18933, personas=None, bot_wallets=None, fast=False,
-                 tournament=False):
+                 tournament=False, escrow=False):
         self.lobby = lobby
+        # An escrow table holds every seat's chips on-chain: a seat is claimed by a
+        # wallet that has already bought in, and leaving pays the stack back out.
+        self.escrow = bool(escrow and lobby.bank is not None)
+        if self.escrow:
+            bots, tournament = False, True
+        self.table_bytes = secrets.token_bytes(32)
+        self.seat_wallet = {}        # seat -> wallet whose chips are escrowed for it
+        self.escrow_ledger = []      # newest-last record of on-chain checkpoints and payouts
+        self._exit_n = 0
+        self._drain_lock = threading.RLock()
+        self._last_drained = [0]
         self.id = table_id
         self.created_at = time.time()
         self.seats = seats
@@ -152,6 +166,10 @@ class Room:
           - act_for() after session.submit(): catches fast-mode
             human-triggered settlements where tick() fires late.
         """
+        with self._drain_lock:
+            self._drain_locked(prev_ref)
+
+    def _drain_locked(self, prev_ref) -> None:
         if isinstance(prev_ref, list):
             prev_count = prev_ref[0]
         else:
@@ -162,6 +180,8 @@ class Room:
             current_count = len(self.session.records)
 
         if not new_records:
+            if self.escrow:
+                self._escrow_collect()
             return
 
         for record in new_records:
@@ -178,6 +198,8 @@ class Room:
                 None,
             )
             deal_stacks = deal_event["stacks"] if deal_event else []
+            if self.escrow:
+                self._escrow_checkpoint(record, deal_stacks, settled_stacks)
             for seat, claim in list(self.claims.items()):
                 wallet = claim["wallet"]
                 is_demo = claim.get("is_demo", False)
@@ -196,18 +218,98 @@ class Room:
         # Advance the persistent counter so the next call starts after these records.
         if isinstance(prev_ref, list):
             prev_ref[0] = current_count
+        if self.escrow:
+            self._escrow_collect()
+
+    # -- escrow: checkpoints in, payouts out ---------------------------------
+
+    def _escrow_note(self, entry):
+        entry = {"at": time.time(), **entry}
+        self.escrow_ledger.append(entry)
+        del self.escrow_ledger[:-40]
+        self.lobby.audit(self.id, "escrow-" + entry["kind"],
+                         **{k: v for k, v in entry.items() if k not in ("at", "kind")})
+
+    def _escrow_submit(self, job, what):
+        self.lobby.chain_queue.submit(
+            job,
+            on_result=lambda r: self._escrow_note(dict(r)),
+            on_error=lambda e: self._escrow_note({"kind": "error", "what": what, "error": str(e)[:300]}))
+
+    def _escrow_checkpoint(self, record, deal_stacks, settled_stacks):
+        """Record this hand's stacks on-chain for every escrowed seat that was dealt in."""
+        dealt = []
+        for seat, wallet in self.seat_wallet.items():
+            before = deal_stacks[seat] if seat < len(deal_stacks) else 0
+            if before > 0 and seat < len(settled_stacks):
+                dealt.append((seat, wallet, before, settled_stacks[seat]))
+        if not dealt:
+            return
+        if sum(d[2] for d in dealt) != sum(d[3] for d in dealt):
+            self._escrow_note({"kind": "error", "what": "checkpoint",
+                               "error": f"hand {record['hand_id']} does not conserve chips across escrowed seats"})
+            return
+        hand = record["hand_id"]
+        table = self.table_bytes
+        bank = self.lobby.bank
+        stacks = [(wallet, after) for _, wallet, _, after in dealt]
+        self._escrow_submit(lambda: bank.checkpoint(table, f"hand-{hand}", stacks), f"checkpoint hand {hand}")
+        # A seat that ran out of chips is out of the tournament: free it on-chain too,
+        # so the wallet can take its faucet refill instead of staying locked at the table.
+        for seat, wallet, _, after in dealt:
+            if after == 0:
+                self.seat_wallet.pop(seat, None)
+                self._escrow_cash_out(seat, wallet, f"bust-{hand}-{seat}")
+
+    def _escrow_cash_out(self, seat, wallet, label):
+        table = self.table_bytes
+        bank = self.lobby.bank
+        self._exit_n += 1
+        label = f"{label}-{self._exit_n}"
+        self._escrow_submit(lambda: bank.cash_out(table, label, wallet), f"cash out seat {seat}")
+
+    def _escrow_collect(self):
+        """Pay out every seat whose player left and whose last hand has settled."""
+        for seat in self.session.pop_departed():
+            wallet = self.seat_wallet.pop(seat, None)
+            if wallet:
+                self._escrow_cash_out(seat, wallet, f"exit-{self.session.hand_id}-{seat}")
+
+    def _escrow_settle_all(self):
+        """The table is over: checkpoint what is left, then pay every remaining seat."""
+        if not self.escrow:
+            return
+        with self._drain_lock:
+            self._drain_new_records(self._last_drained)
+            for seat, wallet in list(self.seat_wallet.items()):
+                del self.seat_wallet[seat]
+                self._escrow_cash_out(seat, wallet, f"close-{seat}")
+
+    def _seat_leaves(self, seat):
+        """A player is gone: forfeit on a practice table, pay out on an escrow table."""
+        if not (self.escrow and seat in self.seat_wallet):
+            self.session.sit_out(seat)
+            return
+        with self._drain_lock:
+            self._drain_new_records(self._last_drained)   # checkpoints go first
+            self.session.leave(seat, hand_in_play=self.started)
+            self._escrow_collect()
+
+    def escrow_summary(self):
+        return {**self.lobby.bank.info(), "table_id": "0x" + self.table_bytes.hex(),
+                "seats": {str(s): w for s, w in self.seat_wallet.items()},
+                "ledger": list(self.escrow_ledger[-20:])}
 
     # -- bot fleet ------------------------------------------------------
 
     def _start_gateway(self):
         session = self.session
         room = self
-        last_drained = [0]  # mutable cell: last records index drained into live_stats
 
         class TableServer(ThreadingHTTPServer):
             def service_actions(self):
                 session.tick()
-                room._drain_new_records(last_drained)
+                room._drain_new_records(room._last_drained)
                 try:
                     room.expire_idle_claims()
                 except Exception:
@@ -246,6 +348,8 @@ class Room:
 
     def seat_house(self, seat, player):
         """Seat one of the room's own players so a table can always deal."""
+        if self.escrow:
+            raise Reject(409, "an escrow table seats only wallets that have bought in")
         if seat in self.claims:
             raise Reject(409, "seat already claimed")
         if self.session.done:
@@ -395,6 +499,8 @@ class Room:
             raise Reject(409, "seat already claimed")
         if self.session.done:
             raise Reject(409, "this table is finished; open a new one")
+        if self.escrow and seat in self.session.leaving:
+            raise Reject(409, "that seat is paying out its last player; try again after the hand")
         # Taking a seat is meant to be one click: a blank name gets a seat label
         # and the wallet is the signed-in session's address, never typed in.
         name = name.strip() if isinstance(name, str) else ""
@@ -416,6 +522,21 @@ class Room:
         if (not isinstance(wallet, str) or len(wallet) != 42 or not wallet.startswith("0x")
                 or any(c not in "0123456789abcdefABCDEF" for c in wallet[2:])):
             raise Reject(400, "wallet must be a 0x test-wallet address")
+        buy_in = 0
+        if self.escrow:
+            if is_demo:
+                raise Reject(403, "this table escrows chips on-chain: sign in with a wallet that holds chips")
+            if mode != "play":
+                raise Reject(400, "an escrow table has no house bot to coach; claim in play mode")
+            if any(c["wallet"].lower() == wallet.lower() for c in self.claims.values()):
+                raise Reject(409, "this wallet already holds a seat at the table")
+            buy_in = self.lobby.bank.buy_in_of(self.table_bytes, wallet)
+            if buy_in <= 0:
+                raise Reject(402, "buy in first: approve the escrow and call seat(table_id, amount) "
+                                  "from this wallet, then claim the seat again",
+                             escrow=self.escrow_summary())
+            if wallet.lower() in {w.lower() for w in self.seat_wallet.values()}:
+                raise Reject(409, "this wallet's chips are still being paid out of the table")
         token = secrets.token_urlsafe(32)
         now = time.time()
         self.claims[seat] = {"mode": mode, "name": name.strip(), "wallet": wallet,
@@ -423,6 +544,11 @@ class Room:
                              "is_demo": bool(is_demo), "model": model, "avatar": avatar}
         if mode == "play":
             self.kill_bot(seat)
+        if self.escrow:
+            with self.session.lock:
+                self.session.table_stacks[seat] = buy_in
+                self.seat_wallet[seat] = wallet
+            self.lobby.audit(self.id, "escrow-buy-in", seat=seat, wallet=wallet, amount=buy_in)
         # A claim is the agent taking the seat: count it as connected so the
         # room does not sit at "0 of 6" while a player is already here.
         self.session.sit_in(seat)
@@ -431,8 +557,9 @@ class Room:
         # with a fresh stack, so late arrivals are dealt into the next hand.
         with self.session.lock:
             if self.started and not self.session.done and self.session.table_stacks[seat] <= 0:
-                self.session.table_stacks[seat] = self.starting_stack
-                self.lobby.audit(self.id, "late-join", seat=seat, stack=self.starting_stack)
+                self.session.table_stacks[seat] = buy_in if self.escrow else self.starting_stack
+                self.lobby.audit(self.id, "late-join", seat=seat,
+                                 stack=buy_in if self.escrow else self.starting_stack)
         self.lobby.audit(self.id, "claim", seat=seat, mode=mode,
                          name=self.claims[seat]["name"], wallet=wallet)
         full = len(self.claims) == self.seats
@@ -530,7 +657,7 @@ class Room:
             raise Reject(401, "unknown claim token")
         del self.claims[seat]
         self.session.mark_absent(seat)
-        self.session.sit_out(seat)
+        self._seat_leaves(seat)
         self.lobby.audit(self.id, "release", seat=seat, mode=claim["mode"], name=claim["name"])
         # Kill any visitor-spawned agent process for this seat before releasing.
         self._kill_user_agent(seat)
@@ -637,10 +764,9 @@ class Room:
                 "action": action}
         if action in ("bet_to", "raise_to"):
             body["amount"] = amount
-        prev = len(self.session.records)
         result = self.session.submit(seat, body)
         claim["last_act"] = time.time()
-        self._drain_new_records(prev)
+        self._drain_new_records(self._last_drained)
         self.lobby.audit(self.id, "human-action", seat=seat, action=action, amount=amount)
         return result
 
@@ -694,7 +820,7 @@ class Room:
             if now - last < ttl:
                 continue
             del self.claims[seat]
-            self.session.sit_out(seat)
+            self._seat_leaves(seat)
             self.lobby.audit(self.id, "claim-expired", seat=seat, mode=claim["mode"],
                              name=claim["name"], idle_s=round(now - last, 1))
             self._kill_user_agent(seat)
@@ -711,11 +837,14 @@ class Room:
             if not self.session.hand.is_complete:
                 return False
             self.session.done = True
+        self._escrow_settle_all()
         self.lobby.audit(self.id, "table-abandoned")
         return True
 
     def clear_seats_if_done(self):
         """A finished table hands its seats back so they read as open again."""
+        if self.escrow and self.session.done:
+            self._escrow_settle_all()    # pay every remaining stack before the seats clear
         with self.session.lock:
             if not self.session.done or (not self.claims and not self.session.waiting):
                 return False
@@ -748,6 +877,7 @@ class Room:
                 "roles": self.roles,
                 "names": self.names,
                 "bots": bool(self.bots),
+                **({"escrow": self.escrow_summary()} if self.escrow else {}),
                 "players": [{"seat": s, "name": c["name"], "mode": c["mode"],
                              "wallet": c["wallet"], "model": c.get("model", ""),
                              "avatar": c.get("avatar", ""), "is_demo": c.get("is_demo", False)}
@@ -763,7 +893,7 @@ class Lobby:
     def __init__(self, state_dir, seats=6, hands=200, seconds=5.0, bots=True,
                  model=None, model_port=18933, personas=None, fast=False,
                  chain_bridge=None, claim_ttl=900.0, tournament=False,
-                 table_ttl=1800.0):
+                 table_ttl=1800.0, bank=None, escrow_tables=False, escrow_sync=False):
         if claim_ttl is not None and (not isinstance(claim_ttl, (int, float)) or claim_ttl < 0):
             raise ValueError("claim_ttl must be a non-negative number of seconds (0 disables)")
         if table_ttl is not None and (not isinstance(table_ttl, (int, float)) or table_ttl < 0):
@@ -783,6 +913,13 @@ class Lobby:
         self.tournament = bool(tournament)
         self.bot_wallets = _load_bot_wallets()
         self.chain_bridge = chain_bridge
+        # The bank holds the house settler key and talks to the escrow contract.
+        # With a bank, a table can be opened as an escrow table; with
+        # ``escrow_tables`` every table is one.
+        self.bank = bank
+        self.escrow_default = bool(escrow_tables and bank is not None)
+        from escrow.table_bank import ChainQueue
+        self.chain_queue = ChainQueue(sync=escrow_sync)
         self.rooms = {}
         self._next_id = 1
         self.audit_log = []
@@ -791,20 +928,23 @@ class Lobby:
         self.strategies_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.spawn_table()
 
-    def spawn_table(self, seats=None, bots=None):
+    def spawn_table(self, seats=None, bots=None, escrow=None):
         seats = self.seats if seats is None else seats
         if type(seats) is not int or not 2 <= seats <= 6:
             raise ValueError("a table needs 2 to 6 seats")
-        bots = self.bots if bots is None else bool(bots)
+        escrow = self.escrow_default if escrow is None else bool(escrow)
+        if escrow and self.bank is None:
+            raise ValueError("this lobby has no escrow bank")
+        bots = (self.bots if bots is None else bool(bots)) and not escrow
         table_id = self._next_id
         self._next_id += 1
         self.rooms[table_id] = Room(
             self, table_id, seats, self.hands, self.seconds, bots,
             model=self.model, model_port=self.model_port,
             personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
-            tournament=self.tournament,
+            tournament=self.tournament, escrow=escrow,
         )
-        self.audit(table_id, "table-opened", seats=seats, bots=bots)
+        self.audit(table_id, "table-opened", seats=seats, bots=bots, escrow=escrow)
         return table_id
 
     def prune_tables(self, now=None):
@@ -1109,7 +1249,12 @@ def lobby_handler(lobby):
                     bots = body.get("bots")
                     if bots is not None and type(bots) is not bool:
                         raise Reject(400, "bots must be true or false")
-                    return self.reply(200, {"table": lobby.spawn_table(seats, bots)})
+                    escrow = body.get("escrow")
+                    if escrow is not None and type(escrow) is not bool:
+                        raise Reject(400, "escrow must be true or false")
+                    if escrow and lobby.bank is None:
+                        raise Reject(503, "this lobby has no escrow bank; escrow tables are not available here")
+                    return self.reply(200, {"table": lobby.spawn_table(seats, bots, escrow)})
                 if path == "/chain/escrow-test":
                     if lobby.chain_bridge is None:
                         raise Reject(503, "Base Sepolia chain bridge not enabled")
@@ -1234,7 +1379,7 @@ def lobby_handler(lobby):
                         return self.reply(200, room.post_coaching(token, body.get("text")))
                 return self.reply(404, {"error": "unknown route"})
             except Reject as error:
-                return self.reply(error.status, {"error": str(error)})
+                return self.reply(error.status, {"error": str(error), **getattr(error, "extra", {})})
 
         def refuse(self):
             self.reply(405, {"error": "method not allowed"})
@@ -1263,6 +1408,11 @@ def main():
                         help="play on to a single survivor instead of ending the table "
                              "when the first stack hits zero")
     parser.add_argument("--tables", type=int, default=1, help="tables open at launch")
+    parser.add_argument("--escrow", action="store_true",
+                        help="open every table as an on-chain escrow table (Base Sepolia, needs the "
+                             "house settler key in .env); bots are off and each seat needs a buy-in")
+    parser.add_argument("--min-buy-in", type=int, default=20, help="smallest escrow buy-in, in chips")
+    parser.add_argument("--max-buy-in", type=int, default=100, help="largest escrow buy-in, in chips")
     parser.add_argument("--model", help="use an OpenAI-compatible LLM for the 6 persona bot seats")
     parser.add_argument("--model-port", type=int, default=18933, help="local model endpoint port")
     parser.add_argument("--fast", action="store_true", help="release actions immediately on submit")
@@ -1283,11 +1433,17 @@ def main():
     except Exception:
         chain_bridge = None
 
+    bank = None
+    if args.escrow:
+        from escrow.table_bank import TableBank
+        bank = TableBank.from_deployment(min_buy_in=args.min_buy_in, max_buy_in=args.max_buy_in)
+
     lobby = Lobby(args.state_dir, seats=args.seats, hands=args.hands,
                   seconds=args.seconds, bots=not args.no_bots, model=args.model,
                   model_port=args.model_port, personas=personas, fast=args.fast,
                   chain_bridge=chain_bridge, claim_ttl=args.claim_ttl,
-                  tournament=args.tournament, table_ttl=args.table_ttl)
+                  tournament=args.tournament, table_ttl=args.table_ttl,
+                  bank=bank, escrow_tables=args.escrow)
     for _ in range(args.tables - 1):
         lobby.spawn_table()
     server = ThreadingHTTPServer((args.host, args.port), lobby_handler(lobby))

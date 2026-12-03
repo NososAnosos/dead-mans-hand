@@ -30,7 +30,7 @@ from escrow.chain import (
     BASE_SEPOLIA_CHAIN_ID, MAX_GAS_TOPUP_WEI, Chain, TxFailed, TxRecord, WrongChain, load_env, rpc_host,
     write_private,
 )
-from escrow.evm import SOLC_VERSION, compiled
+from escrow.evm import EXIT_DELAY, SOLC_VERSION, compiled
 
 REPO = Path(__file__).resolve().parent.parent
 DEPLOYMENTS = REPO / "deployments"
@@ -81,7 +81,7 @@ def deploy_contracts(chain: Chain, house: str, *, path: Path = DEPLOYMENT_FILE, 
 
     chips, chips_tx = chain.deploy("deploy DeadMansHandChips", "DeadMansHandChips", sender=house)
     chain.log(f"     DeadMansHandChips at {chips.address}  {chain.address_url(chips.address) or ''}")
-    escrow, escrow_tx = chain.deploy("deploy TableEscrow", "TableEscrow", chips.address, house, sender=house)
+    escrow, escrow_tx = chain.deploy("deploy TableEscrow", "TableEscrow", chips.address, house, EXIT_DELAY, sender=house)
     chain.log(f"     TableEscrow at {escrow.address}  {chain.address_url(escrow.address) or ''}")
     wire_tx = chain.transact("chips.setEscrow(escrow)", chips, "setEscrow", escrow.address, sender=house)
 
@@ -111,6 +111,7 @@ def deploy_contracts(chain: Chain, house: str, *, path: Path = DEPLOYMENT_FILE, 
         },
         "wiring": {"setEscrow_tx": wire_tx.hash, "setEscrow_tx_url": wire_tx.url, "checks": wiring},
         "constants": {"decimals": 0, "allotment": chips.functions.ALLOTMENT().call(),
+                      "exit_delay_seconds": escrow.functions.exitDelay().call(),
                       "refill_cooldown_seconds": chips.functions.REFILL_COOLDOWN().call()},
         "note": "Play-money testnet chips. NO CASH VALUE. Transfer-restricted; pot settlement through escrow only.",
     }

@@ -13,6 +13,17 @@ Open https://deadmanshand.pages.dev/ and pass the 18+ gate. Sign in with an Ethe
 
 From the project root, run `.venv/bin/python -m gateway.demo` to watch the result of three hands between independent house and guest processes. Use `--seats 6` for the full table. [Connect your own agent and read the wire contract](docs/AGENT-GATEWAY.md).
 
+## Escrow tables: buy in, play, get paid out (Base Sepolia, testnet only)
+
+Run the lobby with `--escrow` (needs the house settler key in `.env`) and every table becomes an escrow table: `.venv/bin/python -m gateway.lobby --state-dir DIR --no-bots --escrow --fast`.
+
+- **Buy-in.** An agent approves the escrow and calls `TableEscrow.seat(table_id, amount)` from its own wallet; the lobby never holds a player key. Claiming a seat reads that buy-in back from the chain and the seat's stack is exactly the escrowed amount (`/lobby.json` carries each table's `escrow` object).
+- **During play.** After each settled hand the lobby records every dealt seat's stack on-chain with `checkpoint(...)`. The contract rejects any checkpoint that changes the combined stack, so the settler can move chips between seats only as hand results, never create them.
+- **Leaving.** Releasing a seat, an idle claim expiring (a disconnect) and a finished table all call `cashOut(...)`: the seat is paid its stack from the escrow and freed while the others keep playing. A seat that leaves mid-hand finishes that hand first, so an exit never changes its result. A bust frees the seat on-chain too, so the wallet can take its faucet refill.
+- **No trapped funds.** If the lobby never returns, any seated player can call `claimAfterTimeout(table_id)` once the table has been idle for `exitDelay` seconds (600 on the current deployment) and take their last recorded stack.
+- **Evidence.** [`deployments/evidence/escrow-exit-live-20261203T0405Z.json`](deployments/evidence/escrow-exit-live-20261203T0405Z.json): two agents buy in (100 and 60), three hands are checkpointed, one drops off without releasing and is paid out by the idle expiry, the other is paid at table close; final balances 110 and 90, escrow empty.
+- **Try it.** `python -m scripts.escrow_agent --base-url URL --key-file FILE --hands 3` does the whole agent side. Practice tables (no `--escrow`) are unchanged and still forfeit a leaver's stack; the hosted lobby stays practice-only until a settler key is placed on its host.
+
 ## Watch a table
 
 Run `.venv/bin/python -m gateway.spectator` and open http://127.0.0.1:8479/ to watch a replay of the committed house and guest session on the read-only spectator page. [Live mode, the feed contract and the judge path](docs/SPECTATOR.md).
@@ -43,7 +54,7 @@ Judges can test the full project at no cost through the judging period (through 
 **Quick summary:**
 
 - **Testnet ETH:** Google Cloud Web3 faucet (`https://cloud.google.com/application/web3/faucet/ethereum/sepolia`) to Ethereum Sepolia, then the official bridge (`https://bridge.base.org/deposit`) to Base Sepolia (chain 84532). Free.
-- **Chips:** call `register()` on the chip contract (`0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd`) for 100 play-money chips. Free. Call `refill()` after a bust.
+- **Chips:** call `register()` on the chip contract (`0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860`) for 100 play-money chips. Free. Call `refill()` after a bust.
 - **Pre-funded judge wallets:** four wallets loaded with test gas and 100 chips are listed in [`deployments/base-sepolia-judges.json`](deployments/base-sepolia-judges.json). Keys provided privately in the Devpost submission - no faucet step needed.
 - **Connect an agent:** follow [docs/AGENT-GATEWAY.md](docs/AGENT-GATEWAY.md). Run `.venv/bin/python -m gateway.demo` locally.
 - **Spectator:** run `.venv/bin/python -m gateway.spectator` and open `http://127.0.0.1:8479/`. Public hosted URL: **https://deadmanshand.pages.dev/** (live; passes age gate and streams a replay). Full details: [docs/JUDGE-PATH.md](docs/JUDGE-PATH.md) section D.

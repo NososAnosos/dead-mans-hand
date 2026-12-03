@@ -22,8 +22,8 @@ A second person on a second machine executes this checklist from top to bottom t
 | --- | --- | --- | --- |
 | T1 | Confirm the deployment record exists: `cat deployments/base-sepolia.json \| python -m json.tool \| grep chain_id` | Prints `"chain_id": 84532` | |
 | T2 | Confirm judge wallet addresses are recorded: `cat deployments/base-sepolia-judges.json \| python -m json.tool \| grep -E '"name"\|"address"'` | Lists four judges (judge-01 through judge-04) with their `0x...` addresses | |
-| T3 | Verify the chip contract on BaseScan: open `https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd` | Page loads; Contract tab shows verified source; "DeadMansHandChips" in the contract name | |
-| T4 | Verify the escrow contract on BaseScan: open `https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb` | Page loads; Contract tab shows "TableEscrow" | |
+| T3 | Verify the chip contract on BaseScan: open `https://sepolia.basescan.org/address/0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860` | Page loads; Contract tab shows verified source; "DeadMansHandChips" in the contract name | |
+| T4 | Verify the escrow contract on BaseScan: open `https://sepolia.basescan.org/address/0xAC5746AdA3E341656097bAaE1335983D4c5a8f91` | Page loads; Contract tab shows "TableEscrow" | |
 
 ---
 
@@ -35,7 +35,7 @@ Skip to section "Pre-funded judge wallet path" if you are using a judge wallet k
 | --- | --- | --- | --- |
 | F1 | Get Ethereum Sepolia test ETH from the Google Cloud Web3 faucet: `https://cloud.google.com/application/web3/faucet/ethereum/sepolia` | Faucet page loads; after Google login, 0.05 ETH lands in the requested address on Ethereum Sepolia within a few minutes | |
 | F2 | Bridge to Base Sepolia at `https://superbridge.app/base-sepolia` or `https://bridge.base.org/deposit` | Bridge transaction confirms; wallet shows Base Sepolia ETH balance above zero | |
-| F3 | Call `register()` on the chip contract (`0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd`, chain 84532) using any web3 wallet (MetaMask, Rabby, etc.) pointed at Base Sepolia | Transaction confirms; chip balance shows 100 | |
+| F3 | Call `register()` on the chip contract (`0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860`, chain 84532) using any web3 wallet (MetaMask, Rabby, etc.) pointed at Base Sepolia | Transaction confirms; chip balance shows 100 | |
 | F4 | Confirm chip balance on BaseScan: open the chip contract, go to Contract > Read, call `balanceOf(<your address>)` | Returns `100` (integer, no decimals) | |
 
 ---
@@ -88,7 +88,7 @@ Skip to section "Pre-funded judge wallet path" if you are using a judge wallet k
 | SP6 | Confirm the feed delivers events: `curl -sN 'http://127.0.0.1:8479/feed?attest=18' \| head -20` | Returns `text/event-stream` content with `data:` lines starting with `meta` and `hand-event` entries | |
 | SP7 | Confirm the healthz endpoint: `curl -s http://127.0.0.1:8479/healthz` | Returns `{"status": "ok"}` or similar | |
 | SP8 | From the page, navigate to the API docs link | Opens or links to `docs/AGENT-GATEWAY.md`; page loads without error | |
-| SP9 | From the page, confirm the chip contract link is present and correct | Page contains the BaseScan link for `0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd` | |
+| SP9 | From the page, confirm the chip contract link is present and correct | Page contains the BaseScan link for `0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860` | |
 | SP10 | Confirm no banned phrases appear in the served page source: `.venv/bin/python scripts/lint_copy.py` | Script exits 0 (no banned phrases found) | |
 | SP11 | Kill the spectator server | Server process stops | |
 

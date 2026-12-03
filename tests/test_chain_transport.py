@@ -518,7 +518,7 @@ def test_a_0_002_eth_judge_registers_and_no_transaction_carries_a_block_scale_ga
 def test_x402_action_to_a_non_escrow_contract_is_denied_even_when_the_primitive_approves(tmp_path):
     chain, house, chips, escrow = deployed(tmp_path)
     rogue, _ = chain.deploy("rogue TableEscrow", "TableEscrow", chips.address, Account.create().address,
-                            sender=house)
+                            600, sender=house)
     wallet = registered_wallet(chain, house, chips)
     manager = X402BypassEnvelopes()
     guard = EnvelopeGuard(manager)

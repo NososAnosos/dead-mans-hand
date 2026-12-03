@@ -1,0 +1,154 @@
+{
+  "schema": "dmh.escrow-exit-live/1",
+  "chain_id": 84532,
+  "network": "base-sepolia",
+  "explorer": "https://sepolia.basescan.org",
+  "run_at": "2026-12-03T04:05Z",
+  "contracts": {
+    "DeadMansHandChips": "0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860",
+    "TableEscrow": "0xAC5746AdA3E341656097bAaE1335983D4c5a8f91",
+    "exit_delay_seconds": 600
+  },
+  "table_id": "0xf4ef6f9cc4774b10909505c14daf768df1327585d4d2bfdaf797aec043e98398",
+  "scenario": "Two agents buy in from their own wallets (100 and 60 chips) and play three hands on an escrow table. Hand results are checkpointed on-chain after each hand. One agent drops off without releasing its seat: its claim goes idle and the lobby pays its stack out of the escrow. The other seat is paid when the table closes.",
+  "agents": {
+    "alpha": {
+      "wallet": "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
+      "buy_in": 100,
+      "buy_in_txs": [
+        "https://sepolia.basescan.org/tx/0x1bc8ddf0a3964fe3cc9bc50ecffb591548ec0fbaea48f7cad53ac28cc1c3d217",
+        "https://sepolia.basescan.org/tx/0x90730dffd4981d6d3f486e5a3129a3b03ecdcfe0fbb3f41fd66bf9c2f256eb4a"
+      ],
+      "how_it_left": "table closed, remaining stack paid"
+    },
+    "beta": {
+      "wallet": "0x98815a9D3d7d83306001262cB249234260c18875",
+      "buy_in": 60,
+      "buy_in_txs": [
+        "https://sepolia.basescan.org/tx/0xa18a100787532520cc2fe55daff6a0ca27a08052258bcc781866653f849f89c0",
+        "https://sepolia.basescan.org/tx/0x6c2362339e3cd977b431e616351c2c76ab9f7a73f80f3ad9abfa47e0f55df8f1"
+      ],
+      "how_it_left": "disconnect: exited without release, claim idle for 25 s"
+    }
+  },
+  "audit": [
+    {
+      "at": 1796270689.1246064,
+      "table": 1,
+      "kind": "escrow-buy-in",
+      "seat": 0,
+      "wallet": "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
+      "amount": 100
+    },
+    {
+      "at": 1796270689.3614807,
+      "table": 1,
+      "kind": "claim",
+      "seat": 0,
+      "mode": "play",
+      "name": "agent-0",
+      "wallet": "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00"
+    },
+    {
+      "at": 1796270709.3132946,
+      "table": 1,
+      "kind": "escrow-buy-in",
+      "seat": 1,
+      "wallet": "0x98815a9D3d7d83306001262cB249234260c18875",
+      "amount": 60
+    },
+    {
+      "at": 1796270709.5644543,
+      "table": 1,
+      "kind": "claim",
+      "seat": 1,
+      "mode": "play",
+      "name": "agent-1",
+      "wallet": "0x98815a9D3d7d83306001262cB249234260c18875"
+    },
+    {
+      "at": 1796270710.5224934,
+      "table": 1,
+      "kind": "table-started",
+      "seats": [
+        0,
+        1
+      ]
+    },
+    {
+      "at": 1796270720.158418,
+      "table": 1,
+      "kind": "escrow-checkpoint",
+      "label": "hand-1",
+      "tx": "0xa45e63875b89d3c9439c2ad5b71ae43294156e767f4b640f179d873fcde5e7fa",
+      "url": "https://sepolia.basescan.org/tx/0xa45e63875b89d3c9439c2ad5b71ae43294156e767f4b640f179d873fcde5e7fa",
+      "stacks": {
+        "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00": 90,
+        "0x98815a9D3d7d83306001262cB249234260c18875": 70
+      }
+    },
+    {
+      "at": 1796270734.018413,
+      "table": 1,
+      "kind": "escrow-checkpoint",
+      "label": "hand-2",
+      "tx": "0x83cb799eb55af8fb39dde2a49ce1ee89aaf1de7eef03dd9e83dafc48ded2cf46",
+      "url": "https://sepolia.basescan.org/tx/0x83cb799eb55af8fb39dde2a49ce1ee89aaf1de7eef03dd9e83dafc48ded2cf46",
+      "stacks": {
+        "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00": 100,
+        "0x98815a9D3d7d83306001262cB249234260c18875": 60
+      }
+    },
+    {
+      "at": 1796270756.8506024,
+      "table": 1,
+      "kind": "claim-expired",
+      "seat": 1,
+      "mode": "play",
+      "name": "agent-1",
+      "idle_s": 25.0
+    },
+    {
+      "at": 1796270776.301309,
+      "table": 1,
+      "kind": "escrow-checkpoint",
+      "label": "hand-3",
+      "tx": "0xa14b4ad2c742465cc5f134f0478462b0e816067f431924b27bbc07962f0f56bb",
+      "url": "https://sepolia.basescan.org/tx/0xa14b4ad2c742465cc5f134f0478462b0e816067f431924b27bbc07962f0f56bb",
+      "stacks": {
+        "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00": 110,
+        "0x98815a9D3d7d83306001262cB249234260c18875": 50
+      }
+    },
+    {
+      "at": 1796270778.465185,
+      "table": 1,
+      "kind": "escrow-cash-out",
+      "label": "exit-3-1-1",
+      "wallet": "0x98815a9D3d7d83306001262cB249234260c18875",
+      "amount": 50,
+      "tx": "0x34d0e057719f3f976adaefd0106f48b7c2d30429d337e9edbae0b1d6ed1f4b69",
+      "url": "https://sepolia.basescan.org/tx/0x34d0e057719f3f976adaefd0106f48b7c2d30429d337e9edbae0b1d6ed1f4b69"
+    },
+    {
+      "at": 1796270785.7225437,
+      "table": 1,
+      "kind": "escrow-cash-out",
+      "label": "close-0-2",
+      "wallet": "0xC795Ad30925a00F79eD74cD1eD5f3dd2fB52bD00",
+      "amount": 110,
+      "tx": "0xcf315bcadd2a3f4aa010436bedfd2f1e5f5ca29b4aa45ac24db371425b95af38",
+      "url": "https://sepolia.basescan.org/tx/0xcf315bcadd2a3f4aa010436bedfd2f1e5f5ca29b4aa45ac24db371425b95af38"
+    }
+  ],
+  "final_on_chain": {
+    "alpha_chips": 110,
+    "beta_chips": 90,
+    "escrow_pot_for_table": 0,
+    "seats_left": [],
+    "alpha_seated": false,
+    "beta_seated": false
+  },
+  "result": "PASS",
+  "note": "Testnet play-money chips, no cash value. Keys are not recorded."
+}

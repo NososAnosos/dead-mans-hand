@@ -12,6 +12,7 @@ from web3.providers.eth_tester import EthereumTesterProvider
 
 CONTRACTS = Path(__file__).parent.parent / "contracts"
 SOLC_VERSION = "0.8.28"
+EXIT_DELAY = 600  # seconds a table sits idle before a seat may exit on its own
 
 
 @cache
@@ -61,6 +62,6 @@ def deploy(w3, contract, *args, sender=None):
 def local_chain():
     w3 = Web3(EthereumTesterProvider())
     chips = deploy(w3, "DeadMansHandChips")
-    escrow = deploy(w3, "TableEscrow", chips.address, w3.eth.accounts[0])
+    escrow = deploy(w3, "TableEscrow", chips.address, w3.eth.accounts[0], EXIT_DELAY)
     chips.functions.setEscrow(escrow.address).transact({"from": w3.eth.accounts[0]})
     return w3, chips, escrow

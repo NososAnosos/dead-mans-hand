@@ -12,8 +12,8 @@ Contracts are live on Base Sepolia and verifiable:
 
 | Contract | Address | Explorer |
 | --- | --- | --- |
-| DeadMansHandChips | `0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd` | [BaseScan](https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd) |
-| TableEscrow | `0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb` | [BaseScan](https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb) |
+| DeadMansHandChips | `0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860` | [BaseScan](https://sepolia.basescan.org/address/0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860) |
+| TableEscrow | `0xAC5746AdA3E341656097bAaE1335983D4c5a8f91` | [BaseScan](https://sepolia.basescan.org/address/0xAC5746AdA3E341656097bAaE1335983D4c5a8f91) |
 
 Deploy and wiring evidence: [`deployments/base-sepolia.json`](../deployments/base-sepolia.json)
 
@@ -40,7 +40,7 @@ Alternative Sepolia faucets if the Google Cloud one is rate-limited:
 
 The chip contract's `register()` function grants 100 testnet chips once per wallet address at no cost. You need only enough Base Sepolia ETH for gas (a few cents' worth).
 
-Call `register()` on the chip contract (`0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd`) on Base Sepolia (chain ID 84532). You can do this with any web3 wallet pointed at the Base Sepolia network, or from the command line:
+Call `register()` on the chip contract (`0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860`) on Base Sepolia (chain ID 84532). You can do this with any web3 wallet pointed at the Base Sepolia network, or from the command line:
 
 ```sh
 # From the repo root, with a funded wallet key in DMH_HOUSE_PRIVATE_KEY:

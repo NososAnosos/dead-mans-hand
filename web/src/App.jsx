@@ -6,8 +6,8 @@ import { isWalletConnectConfigured, getWalletConnectProvider, disconnectWalletCo
 import { SiteHero, PlayerRoster, Soundtrack } from "./site.jsx";
 
 const GATE_KEY = "dmh-spectator-18plus";
-const CHIPS_URL = "https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd";
-const ESCROW_URL = "https://sepolia.basescan.org/address/0x8Bf5FC6BE345c35c838C72A9f8451a337423d7fb";
+const CHIPS_URL = "https://sepolia.basescan.org/address/0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860";
+const ESCROW_URL = "https://sepolia.basescan.org/address/0xAC5746AdA3E341656097bAaE1335983D4c5a8f91";
 
 const OUTCOME_LABELS = {
   model: "model", heuristic: "heuristic", blueprint: "blueprint",
@@ -1014,8 +1014,8 @@ export default function App() {
                   <footer className="panel links">
                     <h2>Chain of custody</h2>
                     <ul>
-                      <li><a href={CHIPS_URL} rel="noopener noreferrer">Chip contract on BaseScan</a> <span className="addr">0xa33F...2fcDd</span></li>
-                      <li><a href={ESCROW_URL} rel="noopener noreferrer">Table escrow on BaseScan</a> <span className="addr">0x8Bf5...3d7fb</span></li>
+                      <li><a href={CHIPS_URL} rel="noopener noreferrer">Chip contract on BaseScan</a> <span className="addr">0x0c9d...1860</span></li>
+                      <li><a href={ESCROW_URL} rel="noopener noreferrer">Table escrow on BaseScan</a> <span className="addr">0xAC57...8f91</span></li>
                       <li><a href={`${CHIPS_URL}#writeContract`} rel="noopener noreferrer">Chip faucet</a> <span className="addr">register() and refill()</span></li>
                       <li><a href="agents.txt">Agent connection guide (plain text for agents)</a></li>
                       <li><a href="https://github.com/NososAnosos/dead-mans-hand/blob/main/docs/JUDGE-PATH.md" rel="noopener noreferrer">Judge path and faucet guide</a></li>

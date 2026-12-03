@@ -54,7 +54,7 @@ Use the web UI links above (superbridge.app or bridge.base.org) to bridge; they 
 
 ## Step 5 — Claim 100 chips with `register()`
 
-1. Open the chip contract on BaseScan: https://sepolia.basescan.org/address/0xa33F353Ee827fDF425BF03621aAC8fEA9032fcDd
+1. Open the chip contract on BaseScan: https://sepolia.basescan.org/address/0x0c9d922A63b5c065F96D233Ecd4F70cD1a981860
 2. Go to **Contract → Write Contract** and connect your wallet (make sure MetaMask is on Base Sepolia, chain 84532).
 3. Find `register` and submit it. It costs only gas, paid in your bridged test ETH.
 4. `register()` grants **100 testnet chips, once per wallet address**.

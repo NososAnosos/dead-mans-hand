@@ -30,9 +30,10 @@ def _is_addressed(msg, seat, name=None):
 
 
 class Reject(ValueError):
-    def __init__(self, status, message):
+    def __init__(self, status, message, **extra):
         super().__init__(message)
         self.status = status
+        self.extra = extra
 
 
 class Session:
@@ -52,6 +53,11 @@ class Session:
         self.waiting = set(range(seats)) if wait_for_seats else set()
         # Seats whose player left: out of every later deal, not the current hand.
         self.sitting_out: set[int] = set()
+        # Seats paying out instead of forfeiting (escrow tables): ``leaving`` waits
+        # for the running hand to settle, ``departed`` holds the final stack of a
+        # seat that has left, until the host collects it with pop_departed().
+        self.leaving: set[int] = set()
+        self.departed: dict[int, int] = {}
         self.records = []
         self.chat = []
         self._chat_seq = 0
@@ -192,6 +198,12 @@ class Session:
                 self.champion = alive[0]
         else:
             self.done = self.hand_id >= self.hand_limit or 0 in self.hand.stacks
+        # Seats that left during this hand are paid their post-hand stack (the
+        # settled record above already carries it), then freed.
+        for seat in sorted(self.leaving):
+            self.departed[seat] = self.table_stacks[seat]
+            self.table_stacks[seat] = 0
+        self.leaving.clear()
 
     def _release(self, at):
         hand = self.hand
@@ -235,6 +247,35 @@ class Session:
                 hand = getattr(self, "hand", None)
                 if hand is None or hand.is_complete:
                     self.table_stacks[seat] = 0
+
+    def leave(self, seat, *, hand_in_play=True):
+        """Take a seat out of the next deal and keep its stack for a payout.
+
+        Unlike ``sit_out`` the chips are not forfeited. With no hand running
+        (``hand_in_play=False`` or the last hand already settled) the stack is
+        returned now and recorded in ``departed``. While a hand is running the
+        seat keeps its place in that hand, and the post-hand stack lands in
+        ``departed`` when it settles, so an exit never changes a hand's outcome.
+        """
+        with self.lock:
+            if not isinstance(seat, int) or not 0 <= seat < self.total_seats:
+                return None
+            self.sitting_out.add(seat)
+            self.waiting.discard(seat)
+            hand = getattr(self, "hand", None)
+            if not hand_in_play or hand is None or hand.is_complete or seat not in self._active_map:
+                amount = self.table_stacks[seat]
+                self.table_stacks[seat] = 0
+                self.departed[seat] = amount
+                return amount
+            self.leaving.add(seat)
+            return None
+
+    def pop_departed(self):
+        """Hand the host every final stack that is ready to pay out, once."""
+        with self.lock:
+            ready, self.departed = self.departed, {}
+            return ready
 
     def sit_in(self, seat):
         """A returning player takes the seat back."""
