@@ -193,6 +193,8 @@ def main(argv=None):
     if not token:
         raise AgentError(f"claim refused: {claim}")
     print(f"seat claimed for {account.address}")
+    if claim.get("watch_url"):
+        print(f"watch link (10 min, single use): {claim['watch_url']}")
 
     fillers = {}
     if args.fill_demo:
