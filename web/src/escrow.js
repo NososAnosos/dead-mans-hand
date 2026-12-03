@@ -14,6 +14,20 @@ export const BASE_SEPOLIA = {
   blockExplorerUrls: ["https://sepolia.basescan.org"],
 };
 
+// Gas is ETH on Base Sepolia. Google's faucet drips Ethereum Sepolia ETH, which
+// reaches Base only through the official bridge; Alchemy and QuickNode drip on
+// Base Sepolia directly. All three are free and none is required to watch.
+export const FAUCETS = {
+  sepolia: "https://cloud.google.com/application/web3/faucet/ethereum/sepolia",
+  bridge: "https://bridge.base.org/deposit",
+  baseSepolia: "https://www.alchemy.com/faucets/base-sepolia",
+  quicknode: "https://faucet.quicknode.com/base/sepolia",
+};
+
+// Enough Base Sepolia ETH for many buy-ins; below this a wallet usually cannot
+// estimate gas for register(), approve() and seat().
+export const MIN_GAS_WEI = 10n ** 13n; // 0.00001 ETH
+
 export const SELECTORS = {
   register: "0x1aa3a008", // register()
   approve: "0x095ea7b3", // approve(address,uint256)
@@ -78,6 +92,12 @@ export async function readUint(provider, to, data) {
   return BigInt(out && out !== "0x" ? out : "0x0");
 }
 
+/** Base Sepolia ETH this wallet can spend on gas. */
+export async function readGas(provider, account) {
+  const out = await provider.request({ method: "eth_getBalance", params: [account, "latest"] });
+  return BigInt(out && out !== "0x" ? out : "0x0");
+}
+
 export async function sendAndWait(provider, from, to, data, { timeoutMs = 150000 } = {}) {
   let hash;
   try {
@@ -115,6 +135,18 @@ export async function buyInToTable({ provider, account, escrow, amount, report }
 
   if (escrow.degraded) {
     throw new Error("This table's escrow closed after a chain error; open a new table to buy in.");
+  }
+
+  // A wallet with no Base Sepolia ETH cannot send register/approve/seat, and the
+  // wallet's own error ("insufficient funds for gas") does not say which chain or
+  // where to get it. Say it here, with the faucets, before anything is signed.
+  const gas = await readGas(provider, account);
+  if (gas < MIN_GAS_WEI) {
+    throw new Error(
+      "This wallet has no Base Sepolia ETH for gas, so it cannot buy in. Get free Base Sepolia " +
+      "ETH from Alchemy (https://www.alchemy.com/faucets/base-sepolia) or QuickNode " +
+      "(https://faucet.quicknode.com/base/sepolia); Google's Sepolia faucet only issues Ethereum " +
+      "Sepolia ETH, which reaches Base through https://bridge.base.org/deposit.");
   }
 
   // The lobby enforces these on claim, so refuse here before a wallet pays gas
@@ -161,9 +193,20 @@ export async function recoverChips({ provider, account, escrow }) {
 
 /** Where this wallet stands at a table, straight from the chain. */
 export async function seatStatus({ provider, account, escrow }) {
-  const [escrowed, remaining] = await Promise.all([
+  const [escrowed, remaining, gas, chipBalance, isRegistered] = await Promise.all([
     readUint(provider, escrow.escrow, calldata.buyIn(escrow.table_id, account)),
     readUint(provider, escrow.escrow, calldata.timeoutRemaining(escrow.table_id)),
+    readGas(provider, account),
+    readUint(provider, escrow.chips, calldata.balanceOf(account)),
+    readUint(provider, escrow.chips, calldata.registered(account)),
   ]);
-  return { seated: escrowed > 0n, secondsUntilSelfExit: Number(remaining) };
+  return {
+    seated: escrowed > 0n,
+    secondsUntilSelfExit: Number(remaining),
+    // Everything a buy-in needs, so "why can't I buy in" is answerable on the page.
+    gasWei: gas,
+    hasGas: gas >= MIN_GAS_WEI,
+    chips: Number(chipBalance),
+    registered: isRegistered === 1n,
+  };
 }

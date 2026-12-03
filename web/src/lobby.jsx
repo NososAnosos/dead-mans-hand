@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PlayingCard } from "./Cards.jsx";
-import { buyInToTable, recoverChips, seatStatus, txUrl } from "./escrow.js";
+import { FAUCETS, buyInToTable, recoverChips, seatStatus, txUrl } from "./escrow.js";
 
 // Lobby panels: seat claims (play or coach), human play controls, the
 // private coaching line, and the isolated spectator chat. Claim tokens
@@ -167,6 +167,15 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
             </label>
           )}
           <p className="locked">{escrow.min_buy_in} to {escrow.max_buy_in} chips. Needs a little Base Sepolia ETH for gas.</p>
+          <p className="locked">
+            <a href={FAUCETS.baseSepolia} target="_blank" rel="noopener noreferrer">Alchemy Base Sepolia faucet</a>
+            {" or "}
+            <a href={FAUCETS.quicknode} target="_blank" rel="noopener noreferrer">QuickNode</a>
+            {" for gas. Google's "}
+            <a href={FAUCETS.sepolia} target="_blank" rel="noopener noreferrer">Ethereum Sepolia faucet</a>
+            {" works too after you "}
+            <a href={FAUCETS.bridge} target="_blank" rel="noopener noreferrer">bridge to Base Sepolia</a>.
+          </p>
           {steps.length > 0 && (
             <ol className="buyin-steps">
               {steps.map((st, i) => (
@@ -241,6 +250,14 @@ export function EscrowTableCard({ table, account, isDemo, getProvider }) {
         {Object.keys(info.seats).length} seat(s) escrowed. After every hand the lobby records the stacks on-chain;
         leaving, an idle seat or a finished table pays out of the escrow.
       </p>
+      {status && !status.seated && (
+        <p className="locked">
+          This wallet: {status.chips} chip{status.chips === 1 ? "" : "s"},
+          {" "}{status.registered ? "registered with the chip faucet" : "not registered yet (buy-in registers it)"},{" "}
+          {status.hasGas ? "has Base Sepolia ETH for gas"
+            : <>no Base Sepolia ETH for gas yet (<a href={FAUCETS.baseSepolia} target="_blank" rel="noopener noreferrer">faucet</a>)</>}.
+        </p>
+      )}
       {status && status.seated && (
         <div className="escrow-self">
           <p>You have chips escrowed at this table.</p>
