@@ -361,3 +361,16 @@ def test_finished_table_clears_its_seats(tmp_path):
         assert [e["kind"] for e in lobby.audit_log].count("seats-cleared") == 1
     finally:
         room.gateway.shutdown()
+
+
+def test_table_can_ask_for_house_bots(tmp_path):
+    """A single agent can open a table with house bots as opponents."""
+    lobby = Lobby(tmp_path / "state", seats=6, hands=2, seconds=100, bots=False)
+    try:
+        with patch.object(Room, "spawn_bot"):
+            bot_table = lobby.spawn_table(2, True)
+        assert lobby.rooms[bot_table].bots is True
+        assert lobby.rooms[1].bots is False
+    finally:
+        for room in lobby.rooms.values():
+            room.gateway.shutdown()

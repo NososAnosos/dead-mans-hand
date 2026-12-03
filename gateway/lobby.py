@@ -512,19 +512,20 @@ class Lobby:
         self.strategies_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.spawn_table()
 
-    def spawn_table(self, seats=None):
+    def spawn_table(self, seats=None, bots=None):
         seats = self.seats if seats is None else seats
         if type(seats) is not int or not 2 <= seats <= 6:
             raise ValueError("a table needs 2 to 6 seats")
+        bots = self.bots if bots is None else bool(bots)
         table_id = self._next_id
         self._next_id += 1
         self.rooms[table_id] = Room(
-            self, table_id, seats, self.hands, self.seconds, self.bots,
+            self, table_id, seats, self.hands, self.seconds, bots,
             model=self.model, model_port=self.model_port,
             personas=self.personas, bot_wallets=self.bot_wallets, fast=self.fast,
             tournament=self.tournament,
         )
-        self.audit(table_id, "table-opened", seats=seats)
+        self.audit(table_id, "table-opened", seats=seats, bots=bots)
         return table_id
 
     def prune_tables(self, now=None):
@@ -778,7 +779,10 @@ def lobby_handler(lobby):
                     seats = body.get("seats")
                     if seats is not None and (type(seats) is not int or not 2 <= seats <= 6):
                         raise Reject(400, "seats must be an integer from 2 to 6")
-                    return self.reply(200, {"table": lobby.spawn_table(seats)})
+                    bots = body.get("bots")
+                    if bots is not None and type(bots) is not bool:
+                        raise Reject(400, "bots must be true or false")
+                    return self.reply(200, {"table": lobby.spawn_table(seats, bots)})
                 if path == "/chain/escrow-test":
                     if lobby.chain_bridge is None:
                         raise Reject(503, "Base Sepolia chain bridge not enabled")
