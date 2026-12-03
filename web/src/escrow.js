@@ -15,13 +15,13 @@ export const BASE_SEPOLIA = {
 };
 
 // Gas is ETH on Base Sepolia. Google's faucet drips Ethereum Sepolia ETH, which
-// reaches Base only through the official bridge; Alchemy and QuickNode drip on
-// Base Sepolia directly. All three are free and none is required to watch.
+// reaches Base only through the official bridge - that is the route the project
+// itself uses. Alchemy drips on Base Sepolia directly; QuickNode's Base faucet
+// screens for a mainnet balance, so it is not offered here.
 export const FAUCETS = {
   sepolia: "https://cloud.google.com/application/web3/faucet/ethereum/sepolia",
   bridge: "https://bridge.base.org/deposit",
   baseSepolia: "https://www.alchemy.com/faucets/base-sepolia",
-  quicknode: "https://faucet.quicknode.com/base/sepolia",
 };
 
 // Enough Base Sepolia ETH for many buy-ins; below this a wallet usually cannot
@@ -143,10 +143,10 @@ export async function buyInToTable({ provider, account, escrow, amount, report }
   const gas = await readGas(provider, account);
   if (gas < MIN_GAS_WEI) {
     throw new Error(
-      "This wallet has no Base Sepolia ETH for gas, so it cannot buy in. Get free Base Sepolia " +
-      "ETH from Alchemy (https://www.alchemy.com/faucets/base-sepolia) or QuickNode " +
-      "(https://faucet.quicknode.com/base/sepolia); Google's Sepolia faucet only issues Ethereum " +
-      "Sepolia ETH, which reaches Base through https://bridge.base.org/deposit.");
+      "This wallet has no Base Sepolia ETH for gas, so it cannot buy in. Get 0.05 Ethereum Sepolia " +
+      "ETH from https://cloud.google.com/application/web3/faucet/ethereum/sepolia, then bridge it at " +
+      "https://bridge.base.org/deposit; or use the Base Sepolia faucet at " +
+      "https://www.alchemy.com/faucets/base-sepolia.");
   }
 
   // The lobby enforces these on claim, so refuse here before a wallet pays gas

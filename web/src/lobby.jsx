@@ -168,13 +168,13 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
           )}
           <p className="locked">{escrow.min_buy_in} to {escrow.max_buy_in} chips. Needs a little Base Sepolia ETH for gas.</p>
           <p className="locked">
-            <a href={FAUCETS.baseSepolia} target="_blank" rel="noopener noreferrer">Alchemy Base Sepolia faucet</a>
-            {" or "}
-            <a href={FAUCETS.quicknode} target="_blank" rel="noopener noreferrer">QuickNode</a>
-            {" for gas. Google's "}
+            No gas? Claim 0.05 ETH at Google's{" "}
             <a href={FAUCETS.sepolia} target="_blank" rel="noopener noreferrer">Ethereum Sepolia faucet</a>
-            {" works too after you "}
-            <a href={FAUCETS.bridge} target="_blank" rel="noopener noreferrer">bridge to Base Sepolia</a>.
+            {" then "}
+            <a href={FAUCETS.bridge} target="_blank" rel="noopener noreferrer">bridge it to Base Sepolia</a>
+            {", or use the "}
+            <a href={FAUCETS.baseSepolia} target="_blank" rel="noopener noreferrer">Alchemy Base Sepolia faucet</a>
+            {" directly."}
           </p>
           {steps.length > 0 && (
             <ol className="buyin-steps">
