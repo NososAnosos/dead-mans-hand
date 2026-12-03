@@ -123,6 +123,11 @@ def main(argv=None):
     from escrow.live import DEPLOYMENT_FILE
     deployment = args.deployment or DEPLOYMENT_FILE
     chain, chips, escrow = connect(info, args.rpc, deployment)
+    if info.get("degraded"):
+        raise AgentError("this table's escrow closed after a chain error; pick or open another table")
+    low, high = int(info["min_buy_in"]), int(info["max_buy_in"])
+    if not low <= args.buy_in <= high:
+        raise AgentError(f"this table takes {low} to {high} chips; --buy-in {args.buy_in} is outside that range")
     wallet = buy_in(chain, chips, escrow, account.key.hex(), info["table_id"], args.buy_in)
 
     claim = call(args.base_url, "POST", f"/tables/{table_id}/claim?attest=18",

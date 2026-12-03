@@ -152,6 +152,12 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
             This table keeps every buy-in in an on-chain escrow on Base Sepolia (play-money chips,
             no cash value). Your wallet sends the transactions; you are paid your stack back when you leave.
           </p>
+          {escrow.degraded && (
+            <p className="form-status" role="status">
+              This table's escrow closed after a chain error: every seat was paid its last checkpointed
+              stack and the table plays on without one. Open a new table to buy in again.
+            </p>
+          )}
           {isDemo ? (
             <p className="form-status" role="status">Demo sessions have no wallet. Sign in with a wallet to buy in.</p>
           ) : (

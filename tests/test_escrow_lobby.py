@@ -323,3 +323,81 @@ def test_a_finished_table_is_closed_in_the_journal_once_it_is_empty(env):
     assert env.lobby.sweep_escrow(now=0) == []            # inside the grace period: left alone
     assert env.lobby.sweep_escrow(now=10 ** 12) == [env.room.table_bytes]
     assert env.room.table_bytes not in env.lobby.journal.unclosed()
+
+
+def test_a_buy_in_below_the_table_minimum_is_refused(env):
+    wallet = env.wallet()
+    env.buy_in(wallet, 5)                                 # under the 20-chip floor
+    with pytest.raises(Reject) as err:
+        env.room.claim(0, "play", "Short stack", wallet)
+    assert err.value.status == 400
+    assert "outside this table's 20 to 100" in str(err.value)
+    assert env.room.claims == {}
+    # The chips are not lost: they stay escrowed until the seat self-exits.
+    assert env.bank.buy_in_of(env.room.table_bytes, wallet) == 5
+
+
+def test_a_buy_in_above_the_table_maximum_is_refused(tmp_path):
+    env = Env(tmp_path)
+    capped = TableBank(env.chain, env.chips, env.escrow, env.house, max_buy_in=50)
+    lobby = Lobby(tmp_path / "capped", seats=3, hands=500, seconds=100, bots=False, fast=True,
+                  claim_ttl=60, bank=capped, escrow_tables=True, escrow_sync=True)
+    room = lobby.rooms[1]
+    wallet = env.wallet()
+    env.buy_in(wallet, 60, room=room)
+    with pytest.raises(Reject) as err:
+        room.claim(0, "play", "Big stack", wallet)
+    assert err.value.status == 400
+    assert "outside this table's 20 to 50" in str(err.value)
+    assert room.claims == {}
+
+
+class CheckpointDown(TableBank):
+    """A bank whose checkpoint call fails every retry: the RPC-hiccup case."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.failures = 0
+
+    def checkpoint(self, table, label, stacks):
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError("rpc hiccup")
+        return super().checkpoint(table, label, stacks)
+
+
+def test_a_checkpoint_that_never_lands_pays_every_seat_out_instead_of_wedging(env, tmp_path):
+    bank = CheckpointDown(env.chain, env.chips, env.escrow, env.house)
+    lobby = Lobby(tmp_path / "flaky", seats=3, hands=500, seconds=100, bots=False, fast=True,
+                  claim_ttl=60, bank=bank, escrow_tables=True, escrow_sync=True)
+    room = lobby.rooms[1]
+    a, b = env.wallet(), env.wallet()
+    env.buy_in(a, 100, room=room)
+    env.buy_in(b, 60, room=room)
+    ta = room.claim(0, "play", "A", a)["token"]
+    tb = room.claim(1, "play", "B", b)["token"]
+    room.start_table()
+
+    bank.failures = 3                                     # every retry of this hand's checkpoint
+    session, tokens = room.session, {0: ta, 1: tb}
+    settled = len(session.records)
+    for _ in range(10):
+        if len(session.records) > settled:
+            break
+        room.act_for(tokens[session.turn_info()["acting_seat"]], "fold")
+
+    errors = [e for e in room.escrow_ledger if e["kind"] == "error"]
+    assert errors and errors[0]["what"].startswith("checkpoint")
+    assert room.escrow_degraded
+    assert room.summary()["escrow"]["degraded"] == room.escrow_degraded
+    # Both wallets got their last checkpointed stack back (their buy-in) and no seat is stuck.
+    assert [env.balance(a), env.balance(b)] == [100, 100]
+    assert env.bank.pot_of(room.table_bytes) == 0
+    assert room.seat_wallet == {}
+    assert not env.escrow.functions.isSeated(a).call()
+    assert not env.escrow.functions.isSeated(b).call()
+    # The dead escrow takes no new seats, and no further checkpoint is even attempted.
+    with pytest.raises(Reject, match="escrow closed"):
+        room.claim(2, "play", "Late", env.wallet())
+    room._drain_new_records(room._last_drained)
+    assert [e for e in room.escrow_ledger if e["kind"] == "checkpoint"] == []

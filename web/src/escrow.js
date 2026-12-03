@@ -113,6 +113,18 @@ export async function buyInToTable({ provider, account, escrow, amount, report }
   const say = report || (() => {});
   await ensureBaseSepolia(provider);
 
+  if (escrow.degraded) {
+    throw new Error("This table's escrow closed after a chain error; open a new table to buy in.");
+  }
+
+  // The lobby enforces these on claim, so refuse here before a wallet pays gas
+  // for a buy-in the table would not seat.
+  const low = Number(escrow.min_buy_in ?? 0);
+  const high = Number(escrow.max_buy_in ?? Number.MAX_SAFE_INTEGER);
+  if (!(Number(amount) >= low && Number(amount) <= high)) {
+    throw new Error(`This table takes ${low} to ${high} chips; ${amount} is outside that range.`);
+  }
+
   const already = await readUint(provider, escrow.escrow, calldata.buyIn(escrow.table_id, account));
   if (already > 0n) {
     say("already", `You already have ${already} chips escrowed at this table.`);

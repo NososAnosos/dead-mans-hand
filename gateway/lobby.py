@@ -101,6 +101,10 @@ class Room:
         self.table_bytes = secrets.token_bytes(32)
         self.seat_wallet = {}        # seat -> wallet whose chips are escrowed for it
         self.escrow_ledger = []      # newest-last record of on-chain checkpoints and payouts
+        # Set when a checkpoint never lands: the chain is behind the table, so the
+        # escrow closes itself out (see _escrow_abort) instead of wedging every
+        # later checkpoint on a conservation revert.
+        self.escrow_degraded = None
         self._exit_n = 0
         self._drain_lock = threading.RLock()
         self._last_drained = [0]
@@ -234,10 +238,35 @@ class Room:
         self.lobby.chain_queue.submit(
             job,
             on_result=lambda r: self._escrow_note(dict(r)),
-            on_error=lambda e: self._escrow_note({"kind": "error", "what": what, "error": str(e)[:300]}))
+            on_error=lambda e: self._escrow_failed(what, e))
+
+    def _escrow_failed(self, what, err):
+        self._escrow_note({"kind": "error", "what": what, "error": str(err)[:300]})
+        if what.startswith("checkpoint"):
+            self._escrow_abort(str(err)[:200])
+
+    def _escrow_abort(self, reason):
+        """A checkpoint that never landed leaves the chain behind the table.
+
+        Every later checkpoint would be rejected against the older on-chain
+        stacks, so the escrow stops here: each open seat is paid the stack it
+        last checkpointed (the hand in play is void, exactly as after a restart),
+        and the table plays on without an escrow. Nothing is trapped and the
+        ledger records why.
+        """
+        if self.escrow_degraded:
+            return
+        self.escrow_degraded = reason
+        seats = list(self.seat_wallet.items())
+        self.seat_wallet.clear()
+        self.lobby.audit(self.id, "escrow-degraded", error=reason, seats=len(seats))
+        for seat, wallet in seats:
+            self._escrow_cash_out(seat, wallet, f"abort-{self.session.hand_id}-{seat}")
 
     def _escrow_checkpoint(self, record, deal_stacks, settled_stacks):
         """Record this hand's stacks on-chain for every escrowed seat that was dealt in."""
+        if self.escrow_degraded:
+            return
         dealt = []
         for seat, wallet in self.seat_wallet.items():
             before = deal_stacks[seat] if seat < len(deal_stacks) else 0
@@ -298,6 +327,7 @@ class Room:
     def escrow_summary(self):
         return {**self.lobby.bank.info(), "table_id": "0x" + self.table_bytes.hex(),
                 "seats": {str(s): w for s, w in self.seat_wallet.items()},
+                "degraded": self.escrow_degraded,
                 "ledger": list(self.escrow_ledger[-20:])}
 
     # -- bot fleet ------------------------------------------------------
@@ -526,6 +556,10 @@ class Room:
         if self.escrow:
             if is_demo:
                 raise Reject(403, "this table escrows chips on-chain: sign in with a wallet that holds chips")
+            if self.escrow_degraded:
+                raise Reject(409, "this table's escrow closed after a chain error and no longer "
+                                  "settles seats; open a new table to buy in",
+                             escrow=self.escrow_summary())
             if mode != "play":
                 raise Reject(400, "an escrow table has no house bot to coach; claim in play mode")
             if any(c["wallet"].lower() == wallet.lower() for c in self.claims.values()):
@@ -534,6 +568,14 @@ class Room:
             if buy_in <= 0:
                 raise Reject(402, "buy in first: approve the escrow and call seat(table_id, amount) "
                                   "from this wallet, then claim the seat again",
+                             escrow=self.escrow_summary())
+            # The limits the lobby publishes are the limits it enforces: a seat bought
+            # in outside them is refused here, so the table's advertised range is real.
+            low, high = self.lobby.bank.min_buy_in, self.lobby.bank.max_buy_in
+            if not low <= buy_in <= high:
+                raise Reject(400, f"a buy-in of {buy_in} chips is outside this table's {low} to {high}, "
+                                  "so the seat was not taken. claimAfterTimeout returns the chips once "
+                                  "the table is idle; seat again inside the range.",
                              escrow=self.escrow_summary())
             if wallet.lower() in {w.lower() for w in self.seat_wallet.values()}:
                 raise Reject(409, "this wallet's chips are still being paid out of the table")
