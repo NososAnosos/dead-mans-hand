@@ -189,6 +189,10 @@ class Room:
                     room.expire_idle_claims()
                 except Exception:
                     pass  # never crash the poll loop over a stale-claim sweep
+                try:
+                    room.reap_dead_bots()
+                except Exception:
+                    pass
 
         self.seat_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.gateway = TableServer(("127.0.0.1", 0), handler_for(session, self.tokens))
@@ -225,6 +229,18 @@ class Room:
         self.procs[seat] = subprocess.Popen(
             cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def reap_dead_bots(self):
+        """A bot process that exited counts as a disconnect: fold, then leave."""
+        gone = [seat for seat, proc in list(self.procs.items())
+                if proc is not None and proc.poll() is not None]
+        for seat in gone:
+            self.kill_bot(seat)
+            if seat in self.claims:
+                continue
+            self.session.sit_out(seat)
+            self.lobby.audit(self.id, "bot-disconnected", seat=seat)
+        return gone
+
     def kill_bot(self, seat):
         proc = self.procs.pop(seat, None)
         if proc is not None and proc.poll() is None:
@@ -259,6 +275,7 @@ class Room:
             self.kill_bot(seat)
         # A claim is the agent taking the seat: count it as connected so the
         # room does not sit at "0 of 6" while a player is already here.
+        self.session.sit_in(seat)
         self.session.mark_present(seat)
         # A seat that sat out when the table started (no chips) buys back in
         # with a fresh stack, so late arrivals are dealt into the next hand.
@@ -298,6 +315,7 @@ class Room:
             raise Reject(401, "unknown claim token")
         del self.claims[seat]
         self.session.mark_absent(seat)
+        self.session.sit_out(seat)
         self.lobby.audit(self.id, "release", seat=seat, mode=claim["mode"], name=claim["name"])
         # Kill any visitor-spawned agent process for this seat before releasing.
         self._kill_user_agent(seat)
@@ -461,6 +479,7 @@ class Room:
             if now - last < ttl:
                 continue
             del self.claims[seat]
+            self.session.sit_out(seat)
             self.lobby.audit(self.id, "claim-expired", seat=seat, mode=claim["mode"],
                              name=claim["name"], idle_s=round(now - last, 1))
             self._kill_user_agent(seat)
@@ -694,6 +713,11 @@ def lobby_handler(lobby):
                 parts = [p for p in path.split("/") if p]
                 if len(parts) == 3 and parts[0] == "tables":
                     room = self.room(int(parts[1]) if parts[1].isdigit() else -1)
+                    if parts[2] == "turn":
+                        error = self.gate_error()
+                        if error is not None:
+                            return self.reply(*error)
+                        return self.reply(200, room.session.turn_info())
                     if parts[2] == "feed":
                         return self.stream(room)
                     if parts[2] == "spectator-chat":

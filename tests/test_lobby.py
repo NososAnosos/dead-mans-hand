@@ -441,3 +441,54 @@ def test_abandoned_table_stops_once_the_hand_settles(tmp_path):
         assert [e["kind"] for e in lobby.audit_log].count("table-abandoned") == 1
     finally:
         room.gateway.shutdown()
+
+
+def test_turn_info_names_the_acting_seat(tmp_path):
+    """The turn endpoint reports the seat to act and its remaining clock."""
+    lobby = Lobby(tmp_path / "state", seats=3, hands=3, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "A", WALLET)
+        room.claim(1, "play", "B", WALLET2)
+        room.start_table()
+        info = room.session.turn_info()
+        assert info["acting_seat"] in (0, 1)
+        assert 0 < info["time_remaining_ms"] <= 100_000
+        assert info["hand_id"] == 1 and info["seconds"] == 100
+    finally:
+        room.gateway.shutdown()
+
+
+def test_release_sits_the_seat_out_of_the_next_deal(tmp_path):
+    """Leaving folds you for this hand and takes you out of the next one."""
+    lobby = Lobby(tmp_path / "state", seats=3, hands=5, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        a = room.claim(0, "play", "A", WALLET)
+        room.claim(1, "play", "B", WALLET2)
+        room.claim(2, "play", "C", "0x" + "33" * 20)
+        room.start_table()
+        room.release(a["token"])
+        assert 0 in room.session.sitting_out
+        # the hand in progress still has the seat, so it can still fold out
+        assert room.session.turn_info()["hand_id"] == 1
+    finally:
+        room.gateway.shutdown()
+
+
+def test_next_deal_skips_seats_that_left():
+    session = Session(3, hands=5, seconds=100, tournament=True, wait_for_seats=True)
+    session.waiting.clear()
+    session.sit_out(1)
+    session._deal(list(session.table_stacks), 0)
+    assert session._active_seats == [0, 2]
+
+
+def test_table_stops_when_only_one_player_is_left():
+    session = Session(2, hands=5, seconds=100, tournament=True, wait_for_seats=True)
+    session.waiting.clear()
+    session.sit_out(0)
+    session._deal(list(session.table_stacks), 0)
+    assert session.done is True

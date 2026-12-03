@@ -1007,3 +1007,23 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
   font-weight: 700;
 }
 .table-chip.go:hover { background: rgba(221, 166, 64, 0.14); }
+
+/* ---- turn clock: who is to act and how long they have ---- */
+
+.current-action.urgent { color: var(--blood-bright); }
+
+.turn-clock {
+  flex: 0 0 auto;
+  height: 3px;
+  background: rgba(127, 181, 166, 0.14);
+  overflow: hidden;
+}
+.turn-clock span {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transition: width 500ms linear;
+}
+.turn-clock span.urgent { background: var(--blood); }
+
+.seat.acting .seat-plate { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(221, 166, 64, 0.45); }

@@ -50,6 +50,8 @@ class Session:
         self.blind_interval = max(1, blind_interval)
         self.hand_id = 0
         self.waiting = set(range(seats)) if wait_for_seats else set()
+        # Seats whose player left: out of every later deal, not the current hand.
+        self.sitting_out: set[int] = set()
         self.records = []
         self.chat = []
         self._chat_seq = 0
@@ -80,7 +82,12 @@ class Session:
         self.hand_id += 1
         self.table_stacks = list(stacks)
         if self.tournament and hand is None:
-            active = [i for i in range(self.total_seats) if self.table_stacks[i] > 0]
+            active = [i for i in range(self.total_seats)
+                      if self.table_stacks[i] > 0 and i not in self.sitting_out]
+            if len(active) < 2:
+                # Everyone has left: stop rather than deal to one player.
+                self.done = True
+                return
             if self.hand_id == 1 or self._button_ring < 0:
                 btn_seat = active[0]
             else:
@@ -209,6 +216,33 @@ class Session:
     def _advance(self, now):
         while not self.waiting and not self.done and now >= self.deadline:
             self._release(self.deadline)
+
+    def sit_out(self, seat):
+        """Take a seat out of the next deal; the current hand plays on."""
+        with self.lock:
+            if isinstance(seat, int) and 0 <= seat < self.total_seats:
+                self.sitting_out.add(seat)
+                self.waiting.discard(seat)
+
+    def sit_in(self, seat):
+        """A returning player takes the seat back."""
+        with self.lock:
+            if isinstance(seat, int) and 0 <= seat < self.total_seats:
+                self.sitting_out.discard(seat)
+
+    def turn_info(self):
+        """Who is to act, and how long they have left on the clock."""
+        with self.lock:
+            now = self.clock()
+            hand = getattr(self, "hand", None)
+            if hand is None or self.done or self.waiting or hand.is_complete:
+                return {"acting_seat": None, "time_remaining_ms": 0, "hand_id": self.hand_id,
+                        "turn": self.turn, "street": None, "waiting": len(self.waiting)}
+            actor = hand.actor
+            seat = self._active_seats[actor] if actor is not None and actor < len(self._active_seats) else None
+            return {"acting_seat": seat, "time_remaining_ms": max(0, int((self.deadline - now) * 1000)),
+                    "hand_id": self.hand_id, "turn": self.turn, "street": hand.street,
+                    "waiting": 0, "seconds": self.seconds}
 
     def start_with(self, seats):
         """Deal now for the given table seats, leaving the rest sitting out.

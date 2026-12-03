@@ -178,6 +178,7 @@ export default function App() {
   });
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [turnInfo, setTurnInfo] = useState(null);
   const [trackIndex, setTrackIndex] = useState(0);
   const audioRef = useRef(null);
   const wantsMusic = useRef(false);
@@ -368,6 +369,20 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passed, tableId, inLobby]);
 
+  useEffect(() => {
+    if (!passed || !inLobby) { setTurnInfo(null); return undefined; }
+    let live = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(`tables/${tableId}/turn?attest=18`, { cache: "no-store" });
+        if (res.ok && live) setTurnInfo(await res.json());
+      } catch (err) { /* next poll */ }
+    };
+    poll();
+    const timer = setInterval(poll, 500);
+    return () => { live = false; clearInterval(timer); };
+  }, [passed, inLobby, tableId]);
+
   const { meta, state } = feed;
   const names = meta && meta.names;
   const isLive = Boolean(meta && meta.mode === "live");
@@ -375,6 +390,18 @@ export default function App() {
   // last one sits down. The lobby directory is polled every few seconds.
   const waitingCount = currentTable && typeof currentTable.waiting === "number"
     ? currentTable.waiting : null;
+  // A claimed seat is known by its player's name; unclaimed ones fall back to
+  // the role label the feed carries.
+  const seatLabel = (i) => {
+    const claimed = currentTable && currentTable.claims && currentTable.claims[String(i)];
+    return (claimed && claimed.name) || (names && names[i]) || `Seat ${i + 1}`;
+  };
+  const turnSeat = turnInfo && turnInfo.acting_seat !== null && turnInfo.acting_seat !== undefined
+    ? turnInfo.acting_seat : null;
+  const turnLeft = turnInfo ? Math.ceil((turnInfo.time_remaining_ms || 0) / 1000) : 0;
+  const turnPct = turnInfo && turnInfo.seconds
+    ? Math.max(0, Math.min(100, (turnInfo.time_remaining_ms / (turnInfo.seconds * 1000)) * 100))
+    : 0;
   const seatsOpen = currentTable && !currentTable.started && waitingCount > 0
     ? { waiting: waitingCount, seats: currentTable.seats, connected: currentTable.connected }
     : null;
@@ -464,12 +491,20 @@ export default function App() {
           <section className="tray-stage" aria-label="Dissection tray">
             <div className="tray-head">
               <span>{inLobby ? "CLICK ANY SEAT TO PLAY OR COACH" : "DISSECTION TRAY"}</span>
-              <span id="current-action" className="current-action" key={state ? `${state.handId}-${state.actionLine}` : "wait"}>
-                {seatsOpen
-                  ? `Seats open: ${seatsOpen.seats - seatsOpen.waiting} of ${seatsOpen.seats} connected`
-                  : state ? state.actionLine : "Waiting for the deal"}
+              <span id="current-action" className={`current-action${turnLeft > 0 && turnLeft <= 5 ? " urgent" : ""}`}
+                    key={turnSeat !== null ? `turn-${turnInfo.hand_id}-${turnInfo.turn}` : (state ? `${state.handId}-${state.actionLine}` : "wait")}>
+                {turnSeat !== null
+                  ? `Seat ${turnSeat + 1} · ${seatLabel(turnSeat)} to act · ${turnLeft}s`
+                  : seatsOpen
+                    ? `Seats open: ${seatsOpen.seats - seatsOpen.waiting} of ${seatsOpen.seats} connected`
+                    : state ? state.actionLine : "Waiting for the deal"}
               </span>
             </div>
+            {turnSeat !== null && (
+              <div className="turn-clock" role="presentation">
+                <span style={{ width: `${turnPct}%` }} className={turnLeft <= 5 ? "urgent" : ""} />
+              </div>
+            )}
 
             <div id="felt" className={`tray${isSettled ? " tray-settling" : ""}`} data-seats={state ? state.seats : 2}>
               <div className="tray-rail" aria-hidden="true" />
