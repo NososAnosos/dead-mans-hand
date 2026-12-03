@@ -476,6 +476,9 @@ export default function App() {
   const { meta, state } = feed;
   const names = meta && meta.names;
   const isLive = Boolean(meta && meta.mode === "live");
+  // The felt is drawn from the feed, but a resized table has a new room behind it:
+  // prefer the directory's seat count so the felt matches the table immediately.
+  const seatCount = (currentTable && currentTable.seats) || (state && state.seats) || 2;
   // Seats that have not connected yet: the table holds the deal until the
   // last one sits down. The lobby directory is polled every few seconds.
   const waitingCount = currentTable && typeof currentTable.waiting === "number"
@@ -727,7 +730,7 @@ export default function App() {
               </div>
             )}
 
-            <div id="felt" className={`tray${isSettled ? " tray-settling" : ""}${seatsOpen ? " tray-waiting" : ""}`} data-seats={state ? state.seats : 2}>
+            <div id="felt" className={`tray${isSettled ? " tray-settling" : ""}${seatsOpen ? " tray-waiting" : ""}`} data-seats={seatCount}>
               <div className="tray-rail" aria-hidden="true" />
               <div className="tray-center">
                 <div className="pot" id="pot-box" key={`pot-${pot}`}>
@@ -792,7 +795,7 @@ export default function App() {
               </div>
 
               <div id="seats">
-                {state && Array.from({ length: state.seats }, (_, i) => (
+                {state && Array.from({ length: seatCount }, (_, i) => (
                   <SeatTray key={i} i={i} feed={feed} selected={selected === i}
                     onSelect={handleSelectSeat} names={names} botsOn={botsOn}
                     player={playersBySeat[i]}
