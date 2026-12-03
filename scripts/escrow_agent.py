@@ -101,7 +101,11 @@ def find_escrow_table(base, seats):
 
 
 def table_state(base, table_id):
-    return next(t for t in call(base, "GET", "/lobby.json")["tables"] if t["id"] == table_id)
+    """The table's row, or None once the room has closed and dropped it."""
+    for t in call(base, "GET", "/lobby.json")["tables"]:
+        if t["id"] == table_id:
+            return t
+    return None
 
 
 def main(argv=None):
@@ -133,6 +137,8 @@ def main(argv=None):
         table_id, seat, info = find_escrow_table(args.base_url, args.seats)
     else:
         state = table_state(args.base_url, args.table)
+        if state is None:
+            raise AgentError(f"table {args.table} is not in the lobby")
         info = state.get("escrow")
         if not info:
             raise AgentError(f"table {args.table} is not an escrow table")
@@ -162,7 +168,10 @@ def main(argv=None):
 
     if args.start:
         deadline = time.time() + 120
-        while time.time() < deadline and len(table_state(args.base_url, table_id).get("claims") or {}) < 2:
+        while time.time() < deadline:
+            row = table_state(args.base_url, table_id)
+            if row is None or len(row.get("claims") or {}) >= 2:
+                break
             time.sleep(2)
         started = call(args.base_url, "POST", f"/tables/{table_id}/start?attest=18",
                        {"auth_token": session["token"]})
@@ -171,11 +180,12 @@ def main(argv=None):
     state, end = {}, time.time() + args.seconds
     while time.time() < end:
         done = table_state(args.base_url, table_id)
-        if done["hands_done"] >= args.hands or done["done"]:
+        if done is None or done["hands_done"] >= args.hands or done["done"]:
             break
         act_once(args.base_url, table_id, seat, token, state)
         time.sleep(0.6)
-    print(f"played {table_state(args.base_url, table_id)['hands_done']} hand(s)")
+    row = table_state(args.base_url, table_id)
+    print(f"played {row['hands_done'] if row else args.hands} hand(s)")
 
     before = int(chips.functions.balanceOf(wallet).call())
     if args.crash_after_hands:
@@ -190,8 +200,11 @@ def main(argv=None):
         if now != before or not escrow.functions.isSeated(wallet).call():
             print(f"wallet now holds {now} chips (was {before} when it left)")
             break
-    print("payouts so far:", [e for e in table_state(args.base_url, table_id)["escrow"]["ledger"]
-                              if e["kind"] == "cash-out"][-1:])
+    row = table_state(args.base_url, table_id)
+    if row:
+        print("payouts so far:", [e for e in row["escrow"]["ledger"] if e["kind"] == "cash-out"][-1:])
+    else:
+        print("the room closed when the last seat left; the payout is the chips in the wallet")
 
 
 if __name__ == "__main__":

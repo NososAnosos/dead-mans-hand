@@ -84,10 +84,12 @@ def frame(inner, label, pad=10):
 
 def terminal_frames(spec, size):
     """Render a recorded pty session into frames, one line at a time."""
-    lines = spec["lines"]
+    lines = [{"t": l["t"], "text": l["text"].replace("https://sepolia.basescan.org/tx/", "tx ")}
+             for l in spec["lines"]]
     total = spec.get("frames", 1)
+    max_visible = int(spec.get("max_lines", 9))
     w = size[0]
-    h = 46 + max(6, len(lines) + 1) * 28 + 20
+    h = 46 + max_visible * 28 + 22
     bg = (10, 14, 13, 250)
     frames = []
     for i in range(total):
@@ -97,13 +99,13 @@ def terminal_frames(spec, size):
         d.rectangle([0, 0, w, 30], fill=(24, 30, 28, 255))
         for k, c in enumerate(((200, 80, 70), (200, 170, 70), (90, 170, 110))):
             d.ellipse([12 + k * 18, 10, 24 + k * 18, 22], fill=c)
-        d.text((w - 190, 7), "agent — local", font=font(MONO, 16), fill=(150, 158, 152))
+        d.text((w - 240, 6), "live session · Base Sepolia", font=font(MONO, 16), fill=(150, 158, 152))
         f = font(MONO, 22)
         y = 46
         shown = 0
-        for i, line in enumerate(lines):
-            # lines land one after another, like a session being driven
-            if t * (len(lines) + 2) >= i + 1:
+        # a real terminal scrolls: keep the tail of the session in view
+        revealed = [l for i, l in enumerate(lines) if t * (len(lines) + 2) >= i + 1]
+        for line in revealed[-max_visible:]:
                 text = line["text"]
                 limit = max(24, (w - 40) // 13)
                 if len(text) > limit:
