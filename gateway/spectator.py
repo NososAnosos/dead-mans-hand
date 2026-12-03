@@ -191,7 +191,8 @@ class LiveSource:
             tournament = bool(getattr(self.session, "tournament", False))
         return {"mode": self.mode, "source": self.label, "seats": seats,
                 "names": self.names, "loop": False, "omniscient": self.omniscient,
-                "whisper": self.whisper, "tournament": tournament}
+                "whisper": self.whisper, "tournament": tournament,
+                "bots": bool(self.names)}
 
     def post_whisper(self, body):
         from gateway.session import Reject

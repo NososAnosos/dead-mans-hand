@@ -1189,3 +1189,90 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .buyin-steps li, .escrow-ledger li { margin: 2px 0; }
 .escrow-ledger li.error { color: var(--danger, #d96a6a); }
 .escrow-self { margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
+
+/* ---- phones: the table stacks instead of orbiting ---- */
+/* Under ~720px the felt is too narrow for six absolutely-placed seats: their
+   plates overlap each other and the pot/board panel. Stack the felt instead -
+   pot and community cards on top, six seats in a two-column grid beneath - so
+   nothing overlaps and the whole table fits one screen without horizontal scroll. */
+@media (max-width: 720px) {
+  .app-shell { height: auto; overflow-x: clip; }
+  /* The workspace is pinned to one screen on desktop; on a phone that fixed
+     height makes the drawer overlap the felt instead of sitting under it. */
+  .app-workspace {
+    height: auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+  .app-sidebar {
+    border-top: 1px solid var(--line);
+    min-height: 0;
+  }
+  .sidebar-body { overflow-y: visible; max-height: none; }
+  .table-switcher { flex-wrap: wrap; row-gap: 6px; }
+  .table-switcher .table-chip { font-size: 12px; padding: 6px 8px; }
+  .table-chip.seats-pick select { font-size: 12px; }
+
+  .tray {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 10px 8px 14px;
+    overflow: visible;
+  }
+  .tray-rail { display: none; }
+  .tray.tray-waiting::after { display: none; }
+
+  .tray-center {
+    position: static;
+    transform: none;
+    width: auto;
+    margin: 0;
+    order: 1;
+    padding: 10px 8px;
+  }
+  .pot { margin-bottom: 8px; font-size: 15px; padding: 2px 10px; }
+  .board { min-height: 0; gap: 5px; }
+  .card-board { width: 50px; height: 72px; }
+  .waiting-tag { font-size: 11px; padding: 6px 8px; }
+
+  #seats {
+    position: static;
+    order: 2;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-content: start;
+  }
+  .seat,
+  .seat.pos-0, .seat.pos-1, .seat.pos-2,
+  .seat.pos-3, .seat.pos-4, .seat.pos-5,
+  .tray[data-seats="2"] .seat.pos-1 {
+    position: static !important;
+    inset: auto !important;
+    left: auto !important; right: auto !important;
+    top: auto !important; bottom: auto !important;
+    transform: none !important;
+    width: auto;
+  }
+  .seat-cards { min-height: 0; margin-bottom: 2px; }
+  /* The avatar hangs off the plate's top-left corner; on the left column that
+     pokes past the viewport edge, so pull it inside on phones. */
+  #seats { padding-left: 8px; }
+  .seat-avatar { left: 0; top: -10px; width: 26px; height: 26px; }
+  .card-seat { width: 34px; height: 48px; }
+  .seat-name { font-size: 10px; }
+  .seat-quip { font-size: 10px; padding: 2px 6px; }
+  .seat-meta-row { min-height: 0; }
+  .win-burst { top: -8px; right: 2px; }
+}
+
+@media (max-width: 430px) {
+  .card-board { width: 44px; height: 64px; }
+  #seats { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seat-plate { padding: 4px 6px; }
+  .tray-head { font-size: 9px; padding: 5px 8px; }
+  .table-switcher .table-chip { font-size: 11px; }
+}

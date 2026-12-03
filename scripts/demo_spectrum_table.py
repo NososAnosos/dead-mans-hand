@@ -60,6 +60,8 @@ def main():
     parser.add_argument("--fast", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--tournament", action="store_true")
     parser.add_argument("--blind-interval", type=int, default=6)
+    parser.add_argument("--to-a-champion", action="store_true",
+                        help="play on past --hands until one seat holds every chip")
     parser.add_argument("--local", action="store_true",
                         help="drive all six seats from lfm3-omni-2b:18440 (smoke test, no quota)")
     parser.add_argument("--run-dir", type=Path, default=Path("data/demo/spectrum"))
@@ -79,7 +81,7 @@ def main():
 
     names = [name for name, _m, _p, _i in roster]
     seats = len(roster)
-    hands = args.hands if not args.tournament else max(args.hands, 200)
+    hands = args.hands if not args.to_a_champion else max(args.hands, 200)
 
     run_dir = args.run_dir
     run_dir.mkdir(parents=True, exist_ok=True)

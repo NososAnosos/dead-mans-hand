@@ -524,7 +524,7 @@ export default function App() {
     return () => { live = false; };
   }, []);
 
-  const botsOn = Boolean(currentTable && currentTable.bots);
+  const botsOn = Boolean((currentTable && currentTable.bots) || (meta && meta.bots));
   const playersBySeat = {};
   ((currentTable && currentTable.players) || []).forEach((p) => { playersBySeat[p.seat] = p; });
   // House seats carry their own profiles (picture, style, tagline).
