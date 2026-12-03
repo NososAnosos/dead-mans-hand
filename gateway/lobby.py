@@ -46,6 +46,17 @@ from gateway.spectator import APP_DIR, ASSET_TYPES, PAGE_POLICY, STATIC, LiveSou
 
 ROOT = Path(__file__).resolve().parent.parent
 ROLES = ("house", "guest", "chaos")
+
+# The room's own six, in seat order. They are Hermes agents in production; here
+# the host drives them with the built-in policies so a table can always deal.
+HOUSE_PLAYERS = (
+    {"name": "Baron",  "role": "house", "style": "control",        "avatar": "avatars/baron.jpg"},
+    {"name": "Hex",    "role": "chaos", "style": "hyper-aggressive", "avatar": "avatars/hex.jpg"},
+    {"name": "Marrow", "role": "house", "style": "tight-aggressive", "avatar": "avatars/marrow.jpg"},
+    {"name": "Reaper", "role": "chaos", "style": "trapping",       "avatar": "avatars/reaper.jpg"},
+    {"name": "Vesper", "role": "guest", "style": "loose-aggressive", "avatar": "avatars/vesper.jpg"},
+    {"name": "Widow",  "role": "guest", "style": "balanced",       "avatar": "avatars/widow.jpg"},
+)
 BOTS_PUBLIC_FILE = ROOT / "deployments" / "base-sepolia-bots.json"
 
 
@@ -103,6 +114,7 @@ class Room:
         self.spec_seq = 0
         self.bots = bots
         self.procs = {}
+        self.queue = []
         self.user_procs = {}      # seat -> Popen for visitor-spawned agents (create-agent route)
         self.seat_dir = lobby.state_dir / f"table-{table_id}"
         self.source = LiveSource(self.session, names=self.names, status_dir=self.seat_dir)
@@ -206,6 +218,120 @@ class Room:
                 json.dump({"port": self.gateway.server_port, "token": token}, f)
         for seat in range(self.seats):
             self.spawn_bot(seat)
+
+    def spawn_driver(self, seat, role, name):
+        """Start the host-side player that fills a house seat."""
+        self.kill_bot(seat)
+        cmd = [
+            sys.executable, "-m", "gateway.agent",
+            "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
+            "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
+            "--chat", "--name", name, "--role", role,
+            "--seat-names", *[(HOUSE_PLAYERS[i]["name"] if i < len(HOUSE_PLAYERS) else f"Seat {i + 1}")
+                              for i in range(self.seats)],
+        ]
+        self.procs[seat] = subprocess.Popen(
+            cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def seat_house(self, seat, player):
+        """Seat one of the room's own players so a table can always deal."""
+        if seat in self.claims:
+            raise Reject(409, "seat already claimed")
+        if self.session.done:
+            raise Reject(409, "this table is finished; open a new one")
+        wallet = (self.bot_wallets.get(str(seat)) or {}).get("address") or "0x" + "0" * 40
+        now = time.time()
+        token = secrets.token_urlsafe(32)
+        self.claims[seat] = {"mode": "play", "name": player["name"], "wallet": wallet,
+                             "token_hash": _hash(token), "at": now, "last_act": now,
+                             "is_demo": False, "model": "hermes · qwen3.5-9b",
+                             "avatar": player["avatar"], "house": True,
+                             "style": player.get("style", "")}
+        self.session.sit_in(seat)
+        self.session.mark_present(seat)
+        with self.session.lock:
+            if self.started and not self.session.done and self.session.table_stacks[seat] <= 0:
+                self.session.table_stacks[seat] = self.starting_stack
+        self.spawn_driver(seat, player["role"], player["name"])
+        self.lobby.audit(self.id, "house-seat", seat=seat, name=player["name"])
+        return {"seat": seat, "name": player["name"], "model": "hermes · qwen3.5-9b",
+                "avatar": player["avatar"], "house": True}
+
+    def fill_house(self, count=None):
+        """Seat house players in the lowest free seats; returns what was seated."""
+        free = [s for s in range(self.seats) if s not in self.claims]
+        if not free:
+            return []
+        want = len(free) if count is None else max(0, min(int(count), len(free)))
+        seated = []
+        for seat in free[:want]:
+            player = HOUSE_PLAYERS[seat % len(HOUSE_PLAYERS)]
+            if player["name"] in {c["name"] for c in self.claims.values()}:
+                # never seat the same house player twice at one table
+                player = next((p for p in HOUSE_PLAYERS if p["name"] not in
+                               {c["name"] for c in self.claims.values()}), None)
+                if player is None:
+                    break
+            try:
+                seated.append(self.seat_house(seat, player))
+            except Reject:
+                continue
+        return seated
+
+    def queue_for_seat(self, wallet):
+        """A wallet with nowhere to sit waits for a house seat at the hand break."""
+        self.queue = [q for q in self.queue if q["wallet"] != wallet]
+        self.queue.append({"wallet": wallet, "at": time.time()})
+        return {"queued": True, "position": len(self.queue),
+                "waiting_for": "the end of the current hand"}
+
+    def yield_seat_to_queue(self):
+        """At a hand break, hand one house seat to the oldest waiting wallet."""
+        if not self.queue or not self.started or self.session.done:
+            return None
+        house = [s for s, c in self.claims.items() if c.get("house")]
+        if not house:
+            return None
+        seat = sorted(house)[-1]
+        entry = self.queue.pop(0)
+        self.kill_bot(seat)
+        self.claims.pop(seat, None)
+        # the caller claims the freed seat with its own session
+        self.lobby.audit(self.id, "house-yield", seat=seat, wallet=entry["wallet"])
+        return {"seat": seat, "wallet": entry["wallet"]}
+
+    def keep_house_staffed(self):
+        """A house player whose driver died is replaced, so the table keeps playing."""
+        for seat, claim in list(self.claims.items()):
+            if not claim.get("house"):
+                continue
+            proc = self.procs.get(seat)
+            if proc is not None and proc.poll() is None:
+                continue
+            player = next((p for p in HOUSE_PLAYERS if p["name"] == claim["name"]), None)
+            if player is None:
+                continue
+            self.session.sit_in(seat)
+            with self.session.lock:
+                if self.session.table_stacks[seat] <= 0:
+                    self.session.table_stacks[seat] = self.starting_stack
+            self.spawn_driver(seat, player["role"], player["name"])
+            self.lobby.audit(self.id, "house-restaffed", seat=seat, name=player["name"])
+
+    def tick(self):
+        """Housekeeping that belongs to the hand break: let a waiting wallet in."""
+        try:
+            self.keep_house_staffed()
+        except Exception:
+            pass
+        hands = len(self.session.records)
+        if getattr(self, "_hands_seen", None) is None:
+            self._hands_seen = hands
+            return None
+        if hands != self._hands_seen:
+            self._hands_seen = hands
+            return self.yield_seat_to_queue()
+        return None
 
     def spawn_bot(self, seat):
         if not self.bots or self.session.done:
@@ -588,6 +714,10 @@ class Room:
         return True
 
     def summary(self):
+        try:
+            self.tick()          # a hand break is where a waiting wallet gets a seat
+        except Exception:
+            pass                 # never fail a directory listing over housekeeping
         with self.session.lock:
             done = self.session.done
             hands = len(self.session.records)
@@ -705,8 +835,20 @@ class Lobby:
         except OSError:
             pass
 
+    def keep_a_live_table(self):
+        """The room always offers a game: when every table is finished, open one."""
+        if not self.rooms:
+            return None
+        if any(not room.session.done for room in self.rooms.values()):
+            return None
+        return self.spawn_table()
+
     def summary(self):
         self.prune_tables()
+        try:
+            self.keep_a_live_table()
+        except Exception:
+            pass
         for room in self.rooms.values():
             room.end_if_abandoned()
             room.clear_seats_if_done()
@@ -957,10 +1099,31 @@ def lobby_handler(lobby):
                 parts = [p for p in path.split("/") if p]
                 if len(parts) == 3 and parts[0] == "tables":
                     room = self.room(int(parts[1]) if parts[1].isdigit() else -1)
+                    room.tick()
                     route = parts[2]
                     if route == "spectator-chat":
                         return self.reply(200, room.post_spectator_chat(
                             body.get("name"), body.get("text")))
+                    if route == "house":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        count = body.get("count")
+                        if count is not None and type(count) is not int:
+                            raise Reject(400, "count must be an integer")
+                        seated = room.fill_house(count)
+                        started = False
+                        if body.get("start") and not room.started and len(room.claims) >= 2:
+                            room.start_table()
+                            started = True
+                        return self.reply(200, {"seated": seated, "started": started})
+                    if route == "queue":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        return self.reply(200, room.queue_for_seat(session.address))
                     if route == "claim":
                         auth_token = body.get("auth_token")
                         session = get_session(auth_token) if isinstance(auth_token, str) else None

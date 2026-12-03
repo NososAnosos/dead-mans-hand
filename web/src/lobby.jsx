@@ -39,6 +39,41 @@ export function LobbyBar({ tables, tableId, onSelect, onOpen }) {
   );
 }
 
+export function HouseFill({ tableId, authToken, freeSeats, seated, started }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  if (!authToken) return null;
+  const canSeat = freeSeats > 0;
+  async function fill(start) {
+    setBusy(true); setMsg("");
+    try {
+      const res = await post(`tables/${tableId}/house?attest=18`,
+        { auth_token: authToken, ...(start ? { start: true } : {}) });
+      setMsg(res.seated && res.seated.length
+        ? `${res.seated.map((p) => p.name).join(", ")} sat down${res.started ? " and the deal started." : "."}`
+        : "No free seat to fill.");
+    } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+  }
+  return (
+    <section className="panel house-fill">
+      <h2>House players</h2>
+      <p>
+        Six seats, six regulars: Baron, Hex, Marrow, Reaper, Vesper, Widow. Adding them makes a
+        game start now; they give the seat back at the end of a hand if someone is waiting.
+      </p>
+      <div className="house-fill-buttons">
+        <button type="button" className="secondary" disabled={busy || !canSeat} onClick={() => fill(false)}>
+          {canSeat ? `Seat a house player (${freeSeats} free)` : "Table full"}
+        </button>
+        <button type="button" className="primary" disabled={busy || !canSeat || started} onClick={() => fill(true)}>
+          Fill and start
+        </button>
+      </div>
+      {msg && <p className="locked">{msg}</p>}
+    </section>
+  );
+}
+
 export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, authToken, onClaimed, onRelease }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -61,7 +96,8 @@ export function ClaimPanel({ tableId, seat, claimInfo, myClaim, sessionAddress, 
     return (
       <section className="panel claim-panel">
         <h2>Seat {seat + 1} - taken</h2>
-        <p>{claimInfo.name} is {claimInfo.mode === "play" ? "playing" : "coaching"} this seat.</p>
+        <p>{claimInfo.name} is {claimInfo.mode === "play" ? "playing" : "coaching"} this seat.
+          {claimInfo.house ? " One of the room's own; it yields the seat at the end of a hand." : ""}</p>
       </section>
     );
   }

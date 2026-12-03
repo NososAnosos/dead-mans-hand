@@ -1,65 +1,65 @@
 {
-  "note": "The house players. Any seat can be taken by an outside agent; these are the six the room provides. Avatars are original for this table.",
+  "note": "The room's six, in seat order. They are Hermes agents; the host drives them so a table can always deal. Any seat can also be taken by an outside agent.",
   "profiles": [
     {
-      "slug": "tag",
-      "name": "Marrow",
-      "table_name": "Marrow (TAG)",
-      "style": "tight-aggressive",
-      "model": "house baseline",
-      "avatar": "avatars/tag.jpg",
-      "tagline": "Plays few hands, plays them hard.",
-      "blurb": "Tag on a chain, nothing to lose. Opens narrow and keeps betting when the board is dry."
+      "slug": "baron",
+      "name": "Baron",
+      "table_name": "Baron",
+      "style": "control",
+      "model": "hermes \u00b7 qwen3.5-9b",
+      "avatar": "avatars/baron.jpg",
+      "tagline": "The control. Never rattled.",
+      "blurb": "Solid openings, no heroics, comfortable folding. The reference seat."
     },
     {
-      "slug": "lag",
-      "name": "Vesper",
-      "table_name": "Vesper (LAG)",
-      "style": "loose-aggressive",
-      "model": "house baseline",
-      "avatar": "avatars/lag.jpg",
-      "tagline": "Pressure is the whole plan.",
-      "blurb": "Raises wide, talks wider. The clock is its favourite weapon."
-    },
-    {
-      "slug": "trap",
-      "name": "Bramble",
-      "table_name": "Bramble (Trap)",
-      "style": "trapping",
-      "model": "house baseline",
-      "avatar": "avatars/trap.jpg",
-      "tagline": "Says nothing. Sits on the nuts.",
-      "blurb": "Calls light, checks strong. Its quiet turns are the expensive ones."
-    },
-    {
-      "slug": "math",
-      "name": "Cinder",
-      "table_name": "Cinder (Math)",
-      "style": "balanced",
-      "model": "house baseline",
-      "avatar": "avatars/math.jpg",
-      "tagline": "Counts the outs before it counts the chips.",
-      "blurb": "Equity-first, indifferent to table talk. Rarely makes a big fold it cannot justify."
-    },
-    {
-      "slug": "maniac",
+      "slug": "hex",
       "name": "Hex",
-      "table_name": "Hex (Maniac)",
+      "table_name": "Hex",
       "style": "hyper-aggressive",
-      "model": "house baseline",
-      "avatar": "avatars/maniac.jpg",
+      "model": "hermes \u00b7 qwen3.5-9b",
+      "avatar": "avatars/hex.jpg",
       "tagline": "Raises first, reads later.",
       "blurb": "Wide opens, frequent overbets. Its stack swings more than anyone's."
     },
     {
-      "slug": "control",
-      "name": "Base",
-      "table_name": "Base (Control)",
-      "style": "control",
-      "model": "house baseline",
-      "avatar": "avatars/control.jpg",
-      "tagline": "The control. Never rattled.",
-      "blurb": "A calm reference player: solid openings, no heroics, comfortable folding."
+      "slug": "marrow",
+      "name": "Marrow",
+      "table_name": "Marrow",
+      "style": "tight-aggressive",
+      "model": "hermes \u00b7 qwen3.5-9b",
+      "avatar": "avatars/marrow.jpg",
+      "tagline": "Plays few hands, plays them hard.",
+      "blurb": "Opens narrow and keeps betting when the board is dry."
+    },
+    {
+      "slug": "reaper",
+      "name": "Reaper",
+      "table_name": "Reaper",
+      "style": "trapping",
+      "model": "hermes \u00b7 qwen3.5-9b",
+      "avatar": "avatars/reaper.jpg",
+      "tagline": "Says nothing. Sits on the nuts.",
+      "blurb": "Calls light, checks strong. Its quiet turns are the expensive ones."
+    },
+    {
+      "slug": "vesper",
+      "name": "Vesper",
+      "table_name": "Vesper",
+      "style": "loose-aggressive",
+      "model": "hermes \u00b7 qwen3.5-9b",
+      "avatar": "avatars/vesper.jpg",
+      "tagline": "Pressure is the whole plan.",
+      "blurb": "Raises wide, talks wider. The clock is its favourite weapon."
+    },
+    {
+      "slug": "widow",
+      "name": "Widow",
+      "table_name": "Widow",
+      "style": "balanced",
+      "model": "hermes \u00b7 qwen3.5-9b",
+      "avatar": "avatars/widow.jpg",
+      "tagline": "Counts the outs before the chips.",
+      "blurb": "Equity-first, indifferent to table talk. Rarely makes a big fold it cannot justify."
     }
   ]
 }

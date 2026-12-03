@@ -570,3 +570,49 @@ def test_claim_tells_the_agent_how_its_operator_signs_in(tmp_path):
         assert "Start demo session" not in real["owner_hint"]
     finally:
         room.gateway.shutdown()
+
+
+def test_house_players_fill_seats_and_start_a_table(tmp_path):
+    """The room's own six can make a table deal without any outside agent."""
+    lobby = Lobby(tmp_path / "state", seats=6, hands=3, seconds=60, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        seated = room.fill_house(2)
+        assert [p["name"] for p in seated] == ["Baron", "Hex"]
+        assert room.claims[0]["house"] and room.claims[0]["avatar"].endswith("baron.jpg")
+        assert room.summary()["connected"] == 2
+
+        started = room.start_table()
+        assert started["seats"] == [0, 1]
+        assert not room.session.done
+    finally:
+        for r in lobby.rooms.values():
+            for seat in list(r.procs):
+                r.kill_bot(seat)
+            r.gateway.shutdown()
+
+
+def test_a_house_seat_yields_to_a_waiting_wallet_at_the_hand_break(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=60, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        room.fill_house(2)
+        room.start_table()
+        assert len(room.session.records) == 0
+        res = room.queue_for_seat("0x" + "ab" * 20)
+        assert res["queued"] and res["position"] == 1
+
+        room._hands_seen = 0
+        room.session.records = [{"hand_id": 1}]          # a hand finished
+        freed = room.tick()
+        assert freed and freed["seat"] == 1
+        assert 1 not in room.claims                       # the seat is on offer again
+        assert 0 in room.claims                           # the other house seat stays
+        assert [e["kind"] for e in lobby.audit_log].count("house-yield") == 1
+    finally:
+        for r in lobby.rooms.values():
+            for seat in list(r.procs):
+                r.kill_bot(seat)
+            r.gateway.shutdown()

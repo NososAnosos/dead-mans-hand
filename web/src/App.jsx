@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, OwnerPanel } from "./lobby.jsx";
+import { ClaimPanel, HouseFill, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, OwnerPanel } from "./lobby.jsx";
 import { isWalletConnectConfigured, getWalletConnectProvider, disconnectWalletConnect } from "./walletConnect.js";
 import { SiteHero, PlayerRoster, Soundtrack } from "./site.jsx";
 
@@ -789,6 +789,10 @@ export default function App() {
                           <button type="button" className="secondary btn-compact" onClick={() => { clearAuth(); }}>Sign out</button>
                         </section>
                       )}
+                      <HouseFill tableId={tableId} authToken={authToken}
+                        freeSeats={currentTable ? currentTable.seats - (currentTable.connected || 0) : 0}
+                        seated={currentTable ? currentTable.connected : 0}
+                        started={Boolean(currentTable && currentTable.started)} />
                       <ClaimPanel tableId={tableId} seat={selected}
                         claimInfo={currentTable && selected !== null ? currentTable.claims[String(selected)] : undefined}
                         myClaim={myClaim}
