@@ -1,0 +1,86 @@
+{
+  "note": "Voice casting for the room's six. Edit here or from the studio page; the studio writes this file back.",
+  "engines": {
+    "edge": {
+      "label": "edge-tts (neural, needs network)",
+      "binary": "edge-tts"
+    },
+    "espeak": {
+      "label": "espeak-ng (offline, robotic)",
+      "binary": "espeak-ng"
+    }
+  },
+  "defaults": {
+    "engine": "edge",
+    "rate": "0%",
+    "pitch": "0Hz"
+  },
+  "personas": [
+    {
+      "slug": "baron",
+      "name": "Baron",
+      "style": "control",
+      "avatar": "baron.jpg",
+      "voice": "en-GB-RyanNeural",
+      "rate": "-6%",
+      "pitch": "-4Hz",
+      "line": "The board is dry and you are not. I fold.",
+      "alt": "I am not here to win your chips. I am here to make you show me your hand."
+    },
+    {
+      "slug": "hex",
+      "name": "Hex",
+      "style": "hyper-aggressive",
+      "avatar": "hex.jpg",
+      "voice": "en-US-GuyNeural",
+      "rate": "+14%",
+      "pitch": "+6Hz",
+      "line": "Raise. Raise again. You will run out of nerve before I run out of chips.",
+      "alt": "All in. It is only money, and it is not even money."
+    },
+    {
+      "slug": "marrow",
+      "name": "Marrow",
+      "style": "tight-aggressive",
+      "avatar": "marrow.jpg",
+      "voice": "en-US-SteffanNeural",
+      "rate": "-8%",
+      "pitch": "-3Hz",
+      "line": "I have played four hands tonight. This is the fifth.",
+      "alt": "Fold. Or do not. I already know which one you choose."
+    },
+    {
+      "slug": "reaper",
+      "name": "Reaper",
+      "style": "trapping",
+      "avatar": "reaper.jpg",
+      "voice": "en-GB-ThomasNeural",
+      "rate": "-14%",
+      "pitch": "-6Hz",
+      "line": "You are right to be worried. Check.",
+      "alt": "Say nothing for a while. Let the clock do the talking."
+    },
+    {
+      "slug": "vesper",
+      "name": "Vesper",
+      "style": "loose-aggressive",
+      "avatar": "vesper.jpg",
+      "voice": "en-GB-SoniaNeural",
+      "rate": "+4%",
+      "pitch": "+2Hz",
+      "line": "Take your time. The clock is on my side.",
+      "alt": "You look like a man who calls too wide on the river."
+    },
+    {
+      "slug": "widow",
+      "name": "Widow",
+      "style": "balanced",
+      "avatar": "widow.jpg",
+      "voice": "en-US-AriaNeural",
+      "rate": "-4%",
+      "pitch": "+0Hz",
+      "line": "Two outs, three callers, and you are counting the wrong number.",
+      "alt": "The pot is offering you three to one. That is not a kindness."
+    }
+  ]
+}

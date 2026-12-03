@@ -21,3 +21,6 @@ music/source/
 .bot-wallets.env
 .*.env.tmp-*
 *.key
+
+# voice studio takes are local, not shipped
+data/voice-clips/
