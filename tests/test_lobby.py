@@ -2,7 +2,7 @@
 
 import json
 import time
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import pytest
 
@@ -402,5 +402,42 @@ def test_start_needs_two_seated_players(tmp_path):
         room.claim(0, "play", "A", WALLET)
         with pytest.raises(Reject, match="two seated players"):
             room.start_table()
+    finally:
+        room.gateway.shutdown()
+
+
+def test_late_claim_buys_back_in_after_the_table_started(tmp_path):
+    """A seat that sat out at the start is dealt in once someone claims it."""
+    lobby = Lobby(tmp_path / "state", seats=6, hands=5, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "A", WALLET)
+        room.claim(2, "play", "B", WALLET2)
+        room.start_table()
+        assert room.session.table_stacks[4] == 0
+        room.claim(4, "play", "Late", "0x" + "33" * 20)
+        assert room.session.table_stacks[4] == room.starting_stack
+        assert [e["kind"] for e in lobby.audit_log].count("late-join") == 1
+    finally:
+        room.gateway.shutdown()
+
+
+def test_abandoned_table_stops_once_the_hand_settles(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=5, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        a = room.claim(0, "play", "A", WALLET)
+        b = room.claim(1, "play", "B", WALLET2)
+        room.start_table()
+        room.release(a["token"])
+        room.release(b["token"])
+        # mid-hand: the table keeps going until the hand it is playing ends
+        assert room.end_if_abandoned() is False
+        with patch("engine.engine.Hand.is_complete", new_callable=PropertyMock, return_value=True):
+            assert room.end_if_abandoned() is True
+        assert room.session.done is True
+        assert [e["kind"] for e in lobby.audit_log].count("table-abandoned") == 1
     finally:
         room.gateway.shutdown()

@@ -97,7 +97,8 @@ class Room:
                     "chips": w.get("chips", 100),
                 }
         self.claims = {}          # seat -> {mode, name, wallet, token_hash, at}
-        self.started = False      # True once the table deals, by claims or bots
+        self.started = bool(bots)  # a bot table deals on its own from the start
+        self.starting_stack = self.session.table_stacks[0] if self.session.table_stacks else 1000
         self.spectator_chat = []  # isolated: never reaches the session
         self.spec_seq = 0
         self.bots = bots
@@ -259,6 +260,12 @@ class Room:
         # A claim is the agent taking the seat: count it as connected so the
         # room does not sit at "0 of 6" while a player is already here.
         self.session.mark_present(seat)
+        # A seat that sat out when the table started (no chips) buys back in
+        # with a fresh stack, so late arrivals are dealt into the next hand.
+        with self.session.lock:
+            if self.started and not self.session.done and self.session.table_stacks[seat] <= 0:
+                self.session.table_stacks[seat] = self.starting_stack
+                self.lobby.audit(self.id, "late-join", seat=seat, stack=self.starting_stack)
         self.lobby.audit(self.id, "claim", seat=seat, mode=mode,
                          name=self.claims[seat]["name"], wallet=wallet)
         full = len(self.claims) == self.seats
@@ -462,6 +469,17 @@ class Room:
             expired.append(seat)
         return expired
 
+    def end_if_abandoned(self):
+        """Stop a started table once every player has left it."""
+        if not self.started or self.bots or self.claims or self.session.done:
+            return False
+        with self.session.lock:
+            if not self.session.hand.is_complete:
+                return False
+            self.session.done = True
+        self.lobby.audit(self.id, "table-abandoned")
+        return True
+
     def clear_seats_if_done(self):
         """A finished table hands its seats back so they read as open again."""
         with self.session.lock:
@@ -587,6 +605,7 @@ class Lobby:
     def summary(self):
         self.prune_tables()
         for room in self.rooms.values():
+            room.end_if_abandoned()
             room.clear_seats_if_done()
         return {"tables": [room.summary() for room in self.rooms.values()]}
 
