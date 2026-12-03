@@ -1027,3 +1027,37 @@ button.secondary:hover:not(:disabled) { border-color: var(--line-bright); color:
 .turn-clock span.urgent { background: var(--blood); }
 
 .seat.acting .seat-plate { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(221, 166, 64, 0.45); }
+
+/* ---- owner panel: your agent's seat, seen by the wallet that holds it ---- */
+
+.owner-panel { display: flex; flex-direction: column; gap: 14px; }
+.owner-agent { border-top: 1px solid var(--line); padding-top: 10px; }
+.owner-agent:first-child { border-top: 0; padding-top: 0; }
+.owner-cards { display: flex; align-items: center; gap: 6px; margin: 8px 0; min-height: 34px; }
+.owner-stack { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--formalin); }
+.owner-field { display: block; font-size: 12px; color: var(--bone-dim); margin: 6px 0; }
+.owner-field textarea {
+  width: 100%;
+  margin-top: 4px;
+  background: var(--steel-3);
+  border: 1px solid var(--line);
+  color: var(--bone);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.owner-chat { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.owner-chat p { margin: 0; font-size: 12px; line-height: 1.4; }
+.owner-chat .owner-msg { color: var(--bone); }
+.owner-chat .agent-msg { color: var(--formalin-bright); }
+.owner-chat form { display: flex; gap: 6px; margin-top: 4px; }
+.owner-chat input {
+  flex: 1;
+  background: var(--steel-3);
+  border: 1px solid var(--line);
+  color: var(--bone);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 6px 8px;
+}

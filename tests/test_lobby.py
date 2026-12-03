@@ -513,3 +513,40 @@ def test_mid_hand_departure_forfeits_at_the_next_deal():
     assert session.table_stacks[1] == chips
     session._deal(list(session.table_stacks), 0)
     assert session.table_stacks[1] == 0
+
+
+def test_owner_view_prompt_and_chat(tmp_path):
+    """The wallet holding a seat sees its cards, sets its prompt and talks to it."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        claim = room.claim(0, "play", "Ada", WALLET)
+        view = room.owner_view(WALLET)
+        assert [s["seat"] for s in view["seats"]] == [0]
+        assert "observation" in view["seats"][0]
+
+        got = room.set_prompt(0, WALLET, "Play tight, chat rarely.")
+        assert got["prompt"] == "Play tight, chat rarely."
+        assert room.claims[0]["prompt"] == "Play tight, chat rarely."
+
+        room.post_owner_message(0, WALLET, "Any read on the big stack?")
+        room.post_agent_message(claim["token"], "He folds to pressure.")
+        chat = room.claims[0]["chat"]
+        assert [m["from"] for m in chat] == ["owner", "agent"]
+
+        with pytest.raises(Reject, match="not held by this wallet"):
+            room.set_prompt(0, WALLET2, "anything")
+    finally:
+        room.gateway.shutdown()
+
+
+def test_owner_view_is_empty_for_a_wallet_without_seats(tmp_path):
+    lobby = Lobby(tmp_path / "state", seats=2, hands=3, seconds=100, bots=False,
+                  tournament=True)
+    room = lobby.rooms[1]
+    try:
+        room.claim(0, "play", "Ada", WALLET)
+        assert room.owner_view(WALLET2)["seats"] == []
+    finally:
+        room.gateway.shutdown()

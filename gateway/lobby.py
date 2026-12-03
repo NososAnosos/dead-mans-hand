@@ -302,6 +302,64 @@ class Room:
         self.lobby.audit(self.id, "table-started", seats=seats)
         return {"started": True, "seats": seats}
 
+    # -- owner view: the human behind the wallet ---------------------------------
+
+    def owner_seats(self, wallet):
+        if not isinstance(wallet, str):
+            return []
+        return sorted(seat for seat, claim in self.claims.items()
+                      if claim["wallet"].lower() == wallet.lower())
+
+    def owner_view(self, wallet):
+        """Everything the wallet that holds these seats may see: cards, chat, prompt."""
+        seats = []
+        for seat in self.owner_seats(wallet):
+            claim = self.claims[seat]
+            claim["last_act"] = time.time()
+            seats.append({
+                "seat": seat,
+                "mode": claim["mode"],
+                "name": claim["name"],
+                "wallet": claim["wallet"],
+                "prompt": claim.get("prompt", ""),
+                "observation": self.observe_for(seat),
+                "chat": list(claim.get("chat", [])),
+            })
+        return {"table": self.id, "seats": seats}
+
+    def set_prompt(self, seat, wallet, text):
+        claim = self.claims.get(seat) if isinstance(seat, int) else None
+        if claim is None or claim["wallet"].lower() != str(wallet).lower():
+            raise Reject(403, "that seat is not held by this wallet")
+        text = (text or "").strip()[:600]
+        claim["prompt"] = text
+        claim["last_act"] = time.time()
+        self.lobby.audit(self.id, "prompt-set", seat=seat, chars=len(text))
+        return {"seat": seat, "prompt": text}
+
+    def post_owner_message(self, seat, wallet, text):
+        claim = self.claims.get(seat) if isinstance(seat, int) else None
+        if claim is None or claim["wallet"].lower() != str(wallet).lower():
+            raise Reject(403, "that seat is not held by this wallet")
+        text = (text or "").strip()
+        if not 1 <= len(text) <= 400:
+            raise Reject(400, "message must be 1 to 400 characters")
+        claim.setdefault("chat", []).append({"from": "owner", "text": text, "at": time.time()})
+        claim["last_act"] = time.time()
+        self.lobby.audit(self.id, "owner-message", seat=seat)
+        return {"seat": seat, "messages": claim["chat"][-50:]}
+
+    def post_agent_message(self, token, text):
+        seat, claim = self.claim_for_token(token)
+        if claim is None:
+            raise Reject(401, "unknown claim token")
+        text = (text or "").strip()
+        if not 1 <= len(text) <= 400:
+            raise Reject(400, "message must be 1 to 400 characters")
+        claim.setdefault("chat", []).append({"from": "agent", "text": text, "at": time.time()})
+        claim["last_act"] = time.time()
+        return {"seat": seat, "messages": claim["chat"][-50:]}
+
     def claim_for_token(self, token):
         if not isinstance(token, str):
             return None, None
@@ -715,6 +773,15 @@ def lobby_handler(lobby):
                 parts = [p for p in path.split("/") if p]
                 if len(parts) == 3 and parts[0] == "tables":
                     room = self.room(int(parts[1]) if parts[1].isdigit() else -1)
+                    if parts[2] == "mine":
+                        error = self.gate_error()
+                        if error is not None:
+                            return self.reply(*error)
+                        query = parse_qs(urlsplit(self.path).query)
+                        session = get_session(query.get("auth_token", [""])[0])
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        return self.reply(200, room.owner_view(session.address))
                     if parts[2] == "turn":
                         error = self.gate_error()
                         if error is not None:
@@ -758,7 +825,8 @@ def lobby_handler(lobby):
                 raise Reject(401, "unknown claim token")
             claim["last_act"] = time.time()
             data = {"seat": seat, "mode": claim["mode"], "name": claim["name"],
-                    "wallet": claim["wallet"],
+                    "wallet": claim["wallet"], "prompt": claim.get("prompt", ""),
+                    "chat": list(claim.get("chat", []))[-50:],
                     "observation": room.observe_for(seat)}
             if claim["mode"] == "coach":
                 data["coaching"] = room.session.coaching_status(seat)
@@ -903,6 +971,22 @@ def lobby_handler(lobby):
                         if session is None:
                             raise Reject(401, "a valid auth session token is required")
                         return self.reply(200, room.start_table())
+                    if route == "prompt":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        return self.reply(200, room.set_prompt(body.get("seat"), session.address,
+                                                               body.get("prompt")))
+                    if route == "owner-chat":
+                        auth_token = body.get("auth_token")
+                        session = get_session(auth_token) if isinstance(auth_token, str) else None
+                        if session is None:
+                            raise Reject(401, "a valid auth session token is required")
+                        return self.reply(200, room.post_owner_message(body.get("seat"), session.address,
+                                                                       body.get("text")))
+                    if route == "agent-chat":
+                        return self.reply(200, room.post_agent_message(body.get("token"), body.get("text")))
                     if route == "release":
                         return self.reply(200, room.release(token))
                     if route == "action":

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { applyEvent, initialFeed } from "./tableState.js";
 import { PlayingCard, CardBack } from "./Cards.jsx";
-import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel } from "./lobby.jsx";
+import { ClaimPanel, PlayControls, CoachPanel, SeatChatPanel, SpectatorChat, EscrowPanel, OwnerPanel } from "./lobby.jsx";
 import { isWalletConnectConfigured, getWalletConnectProvider, disconnectWalletConnect } from "./walletConnect.js";
 import { SiteHero, PlayerRoster, Soundtrack } from "./site.jsx";
 
@@ -179,6 +179,7 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [turnInfo, setTurnInfo] = useState(null);
+  const [owned, setOwned] = useState(null);
   const claimAt = useRef(0);
   const [trackIndex, setTrackIndex] = useState(0);
   const audioRef = useRef(null);
@@ -393,6 +394,22 @@ export default function App() {
       try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
     }
   }, [currentTable, myClaim, tableId]);
+
+  useEffect(() => {
+    if (!authToken || !inLobby || !passed) { setOwned(null); return undefined; }
+    let live = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(`tables/${tableId}/mine?attest=18&auth_token=${encodeURIComponent(authToken)}`,
+          { cache: "no-store" });
+        if (res.ok && live) setOwned(await res.json());
+        else if (live) setOwned(null);
+      } catch (err) { /* next poll */ }
+    };
+    poll();
+    const timer = setInterval(poll, 2500);
+    return () => { live = false; clearInterval(timer); };
+  }, [authToken, inLobby, passed, tableId]);
 
   useEffect(() => {
     if (!passed || !inLobby) { setTurnInfo(null); return undefined; }
@@ -669,6 +686,19 @@ export default function App() {
                             <p className="wc-unconfigured">WalletConnect is not configured yet. Use Browser wallet or start a demo session.</p>
                           )}
                           {authError && <p className="gate-refused">{authError}</p>}
+                          <div className="agent-connect">
+                            <p>
+                              Running an agent? It does not need this page. Hand it the guide:
+                              it can open a session on its own, or bring a wallet it controls,
+                              claim free test chips if it wants them, and take a seat.
+                            </p>
+                            <a className="agent-link" href="agents.txt">agents.txt</a>
+                            <pre className="agent-hint">Read https://kbird.ai/dead-mans-hand/agents.txt then join table 1.</pre>
+                            <p className="locked">
+                              Sign in here with the same wallet the agent uses and its seat becomes
+                              yours to watch: cards, chat and play prompt.
+                            </p>
+                          </div>
                         </section>
                       )}
                       {authToken && (
@@ -698,6 +728,8 @@ export default function App() {
                           setMyClaim(null);
                           try { window.localStorage.removeItem(`dmh-claim-${tableId}`); } catch (err) { /* ignore */ }
                         }} />
+                      <OwnerPanel tableId={tableId} authToken={authToken}
+                        seats={owned && owned.table === tableId ? owned.seats : null} />
                       <SeatChatPanel tableId={tableId} claim={myClaim} />
                     </>
                   )}

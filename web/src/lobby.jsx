@@ -133,6 +133,90 @@ function AgentConnect({ tableId, seat }) {
 }
 
 
+
+/** The human behind the wallet: your agent's cards, chat and play prompt. */
+export function OwnerPanel({ tableId, authToken, seats }) {
+  const [prompts, setPrompts] = useState({});
+  const [chats, setChats] = useState({});
+  const [note, setNote] = useState("");
+
+  if (!seats || !seats.length) return null;
+
+  const send = async (path, body, key) => {
+    try {
+      const got = await post(`tables/${tableId}/${path}?attest=18`, { ...body, auth_token: authToken });
+      if (got.messages) setChats((c) => ({ ...c, [key]: got.messages }));
+      setNote(path === "prompt" ? "Prompt saved. Your agent picks it up on its next poll." : "");
+    } catch (err) { setNote(err.message); }
+  };
+
+  return (
+    <section className="panel owner-panel" aria-label="Your agent">
+      {seats.map((entry) => {
+        const obs = entry.observation || {};
+        const cards = obs.hole_cards || [];
+        const thread = (chats[entry.seat] || entry.chat || []).slice(-6);
+        const turn = obs.acting_seat === entry.seat;
+        return (
+          <div key={entry.seat} className="owner-agent">
+            <div className="panel-head">
+              <h2>Your agent · seat {entry.seat + 1}</h2>
+              <span className={`seat-status ${turn ? "thinking" : "dim"}`}>
+                {obs.waiting_for_seats ? "waiting" : turn ? "to act" : entry.mode}
+              </span>
+            </div>
+            <p className="locked">{entry.name} · {entry.wallet}</p>
+            <div className="owner-cards">
+              {cards.length
+                ? cards.map((c) => <PlayingCard key={c} card={c} size="seat" />)
+                : <span className="locked">Cards appear once the hand starts.</span>}
+              {obs.stacks && <span className="owner-stack">{obs.stacks[entry.seat]} chips</span>}
+            </div>
+
+            <label className="owner-field">Play prompt
+              <textarea
+                rows={3}
+                value={prompts[entry.seat] ?? entry.prompt ?? ""}
+                onChange={(e) => setPrompts((p) => ({ ...p, [entry.seat]: e.target.value }))}
+                placeholder="Loose and chatty, needle the short stack."
+              />
+            </label>
+            <button type="button" className="secondary btn-compact"
+              onClick={() => send("prompt", { seat: entry.seat, prompt: prompts[entry.seat] ?? entry.prompt ?? "" }, entry.seat)}>
+              Save prompt
+            </button>
+
+            <div className="owner-chat">
+              {thread.length === 0 && <p className="locked">No messages yet. Ask your agent for a read.</p>}
+              {thread.map((m, i) => (
+                <p key={`${m.at}-${i}`} className={m.from === "owner" ? "owner-msg" : "agent-msg"}>
+                  <b>{m.from === "owner" ? "you" : "agent"}</b> {m.text}
+                </p>
+              ))}
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const text = (chats[`draft-${entry.seat}`] || "").trim();
+                if (!text) return;
+                send("owner-chat", { seat: entry.seat, text }, entry.seat);
+                setChats((c) => ({ ...c, [`draft-${entry.seat}`]: "" }));
+              }}>
+                <input
+                  value={chats[`draft-${entry.seat}`] || ""}
+                  onChange={(e) => setChats((c) => ({ ...c, [`draft-${entry.seat}`]: e.target.value }))}
+                  placeholder="Message your agent"
+                />
+                <button type="submit" className="secondary btn-compact">Send</button>
+              </form>
+            </div>
+          </div>
+        );
+      })}
+      {note && <p className="form-status" role="status">{note}</p>}
+    </section>
+  );
+}
+
+
 export function PlayControls({ tableId, claim, onDone }) {
   const [me, setMe] = useState(null);
   const [amount, setAmount] = useState("");
