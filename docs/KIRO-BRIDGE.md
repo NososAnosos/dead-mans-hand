@@ -90,19 +90,44 @@ Local practice room, six regulars, `qwen3-coder-next`, 20 s clock:
   endpoint, and a hosted room only uses it while an operator session forwards
   the port.
 
-## Hosted boundary (not enabled)
+## Hosted boundary (installed 2026-12-03)
 
-The Kiro login lives on this workstation, not on the VPS. Two honest options:
+The Kiro login lives on this workstation, not on the VPS, so the VPS reaches the
+bridge through a reverse SSH tunnel. Nothing about Kiro is installed there and
+no credentials leave this machine.
 
-1. **Leave the hosted room on heuristics** and demo the bridge locally; the
-   hosted label correctly reads `host policy`.
-2. **Forward the port while recording**: `ssh -R 127.0.0.1:8796:127.0.0.1:8796`
-   from the workstation to the VPS, then start the hosted lobby with
-   `--model kiro-... --model-port 8796`. Inference crosses the tunnel; no Kiro
-   credentials go to the VPS. If the tunnel drops, every seat falls back to the
-   heuristic within the turn.
+| Piece | Where | What |
+|---|---|---|
+| `kiro-bridge.service` | workstation (systemd user, enabled) | the shim on `127.0.0.1:8796` |
+| `kiro-bridge-tunnel.service` | workstation (systemd user, enabled) | `ssh -N -R 127.0.0.1:18796:127.0.0.1:8796 root@100.124.205.78`, restarts every 10 s |
+| `/etc/systemd/system/dead-mans-hand-lobby.service.d/kiro-model.conf` | VPS | adds `--model kiro-qwen3-coder-next --model-port 18796` to the lobby unit |
 
-Option 2 changes a live service and needs explicit approval before it happens.
+The remote port is **18796**, not 8796: something else on the VPS (a
+`tailscaled` listener) already holds 8796, and a competing forward makes
+`ExitOnForwardFailure` spin. Keep our side on its own port.
+
+Unit copies are in `tools/kiro_bridge/systemd/`; install with
+
+```sh
+cp tools/kiro_bridge/systemd/*.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now kiro-bridge.service kiro-bridge-tunnel.service
+```
+
+**Verified live** (hosted room, 2026-12-03): six house seats labelled
+`kiro · qwen3-coder-next`, seat status `role: model` / `outcome: model`, 27
+bridge calls in the first minute with 0 failures, p50 2.9 s and max 11.5 s
+across the tunnel — inside the 20 s clock. Table talk is model-written.
+
+**To stand the hosted room back down to heuristics** (one line, one restart):
+
+```sh
+ssh root@100.124.205.78 'rm /etc/systemd/system/dead-mans-hand-lobby.service.d/kiro-model.conf \
+  && systemctl daemon-reload && systemctl restart dead-mans-hand-lobby'
+```
+
+Seats then read `host policy` again, and the table keeps dealing on the
+heuristic rules. A dropped tunnel or a sleeping workstation does the same thing
+by itself within one turn — the fallback is per-decision, not per-table.
 
 ## Tests
 

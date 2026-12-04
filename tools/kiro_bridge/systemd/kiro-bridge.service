@@ -1,0 +1,16 @@
+[Unit]
+Description=Dead Man's Hand Kiro bridge (OpenAI-compatible shim over kiro-cli)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/nosos/Projects/dead-mans-hand
+Environment=HOME=/home/nosos
+ExecStart=/home/nosos/Projects/dead-mans-hand/.venv/bin/python tools/kiro_bridge/server.py --port 8796 --model qwen3-coder-next --timeout 16 --workers 6
+Restart=on-failure
+RestartSec=5
+# The bridge shells out to kiro-cli, which keeps its login under ~/.kiro.
+NoNewPrivileges=no
+
+[Install]
+WantedBy=default.target

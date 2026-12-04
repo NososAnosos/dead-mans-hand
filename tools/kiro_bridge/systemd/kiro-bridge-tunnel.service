@@ -1,0 +1,22 @@
+[Unit]
+Description=Reverse tunnel: VPS 127.0.0.1:18796 -> this workstation's Kiro bridge
+After=network-online.target kiro-bridge.service
+Requires=kiro-bridge.service
+
+[Service]
+Type=simple
+# -N: no shell, forward only. ExitOnForwardFailure makes a taken port a hard
+# error instead of a silently useless session. ServerAlive* re-establishes after
+# a network blip; Restart brings it back after that.
+ExecStart=/usr/sbin/ssh -N -T \
+    -o ExitOnForwardFailure=yes \
+    -o BatchMode=yes \
+    -o ServerAliveInterval=20 \
+    -o ServerAliveCountMax=3 \
+    -o StrictHostKeyChecking=accept-new \
+    -R 127.0.0.1:18796:127.0.0.1:8796 root@100.124.205.78
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
