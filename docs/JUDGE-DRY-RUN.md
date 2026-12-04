@@ -10,7 +10,7 @@ A second person on a second machine executes this checklist from top to bottom t
 
 | # | Step | Success looks like | Result |
 | --- | --- | --- | --- |
-| S1 | Clone the repo: `git clone https://github.com/[PLACEHOLDER: repo URL] dead-mans-hand && cd dead-mans-hand` | Directory `dead-mans-hand/` created with `README.md` and `.kiro/` at root | |
+| S1 | Clone the repo: `git clone https://github.com/NososAnosos/dead-mans-hand dead-mans-hand && cd dead-mans-hand` | Directory `dead-mans-hand/` created with `README.md` and `.kiro/` at root | |
 | S2 | Create the virtual environment and install: `python -m venv .venv && .venv/bin/pip install -e .` | Ends with `Successfully installed dead-mans-hand-0.1.0` and no errors | |
 | S3 | Run the test suite: `.venv/bin/python -m pytest -q` | Final line contains `passed` and no `failed` or `error`; `1 skipped` for the kbird adapter test is acceptable | |
 

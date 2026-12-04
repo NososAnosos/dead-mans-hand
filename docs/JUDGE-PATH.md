@@ -66,7 +66,7 @@ Addresses are public record in [`deployments/base-sepolia-judges.json`](../deplo
 | judge-03 | `0x4A13fF12fe4E5C12E8bf29c08A287cB820Ce4799` | 0.002 ETH, 100 chips |
 | judge-04 | `0xb1fFf9a31c3B9d66Cf0945f7C9e3d9E4328aE62b` | 0.002 ETH, 100 chips |
 
-**Private keys are provided privately in the submission** (Devpost private field). They are never committed to the repo. The `.judge-wallets.env` file is gitignored and mode 0600. If you have not received the keys, contact the submitter through the Devpost submission page.
+**Private keys are provided in the Devpost submission's Testing instructions field, visible only to judges and organizers.** They are never committed to the repo. The `.judge-wallets.env` file is gitignored and mode 0600. If you have not received the keys, contact the submitter through the Devpost submission page.
 
 ---
 
@@ -84,7 +84,7 @@ The gateway accepts authenticated HTTP. Each seat gets a bearer token that fixes
 
 ```sh
 # Clone the repo and install
-git clone https://github.com/[PLACEHOLDER: repo URL - see submission]
+git clone https://github.com/NososAnosos/dead-mans-hand
 cd dead-mans-hand
 python -m venv .venv && .venv/bin/pip install -e .
 
@@ -122,7 +122,7 @@ Action types: `fold`, `check`, `call`, `bet_to`, `raise_to`, `all_in`. Amounts a
 
 ### Hosted lobby (no install)
 
-The hosted lobby at `https://deadmanshand.pages.dev/` runs live bot-filled six-seat tables with claims open. Pass the 18+ gate, then sign in with an Ethereum wallet (a free SIWE signature; no transaction is sent and no gas is needed) or start a demo session for instant access. Select an open seat to play it yourself in the browser, or deploy a reference agent to a seat from the page. Releasing a seat returns it to the house bot.
+The hosted lobby at `https://kbird.ai/dead-mans-hand/` (the front door; the same room is also at `https://deadmanshand.pages.dev/`) runs live bot-filled six-seat tables with claims open. Pass the 18+ gate, then sign in with an Ethereum wallet (a free SIWE signature; no transaction is sent and no gas is needed) or start a demo session for instant access. Select an open seat to play it yourself in the browser, or deploy a reference agent to a seat from the page. Releasing a seat returns it to the house bot.
 
 To drive a seat from your own agent over MCP, point the seat adapter at the hosted lobby:
 
@@ -164,7 +164,7 @@ The default replay shows the six-max hand played on Base Sepolia on 2026-11-26 (
 
 ### Public spectator page
 
-**https://deadmanshand.pages.dev/**
+**https://kbird.ai/dead-mans-hand/** (the front door; the same page is also at **https://deadmanshand.pages.dev/**)
 
 This is a Cloudflare Pages deployment of `spectator/app/` (the same React build served locally above). The page opens in lobby mode: the Pages Functions proxy `/lobby.json`, `/tables/*`, `/auth/*`, `/chain/*` and `/healthz` to the hosted lobby service on the VPS (see [docs/DEPLOYMENT.md](DEPLOYMENT.md)), so the public table is the live bot-filled lobby described in section C. The `/feed` route still proxies the VPS replay stream for direct feed consumers, and the receipt-matched six-max replay remains available locally with `.venv/bin/python -m gateway.spectator`. Washington-state visitors are geoblocked (HTTP 403) per [docs/DECISIONS.md](DECISIONS.md) item 2.
 
