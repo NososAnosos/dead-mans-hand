@@ -653,3 +653,18 @@ def test_a_settled_hand_reaches_the_live_stats_exactly_once(tmp_path):
         room._drain_new_records(room._last_drained)      # what the poll loop does a moment later
         room._drain_new_records(room._last_drained)
     assert sorted(seen) == sorted([WALLET, WALLET2])
+
+
+def test_house_claims_never_expire_on_the_ttl_sweep(tmp_path):
+    """A house regular is spawned by the room and never polls the table API,
+    so the idle sweep must not expire it mid-hand."""
+    lobby = Lobby(tmp_path / "state", seats=2, hands=2, seconds=100, bots=False, claim_ttl=60)
+    room = lobby.rooms[1]
+    room.seat_house(0, {"name": "Baron", "role": "house", "style": "control",
+                        "avatar": "avatars/baron.jpg"})
+    try:
+        room.claims[0]["last_act"] = time.time() - 10_000
+        assert room.expire_idle_claims() == []
+        assert 0 in room.claims
+    finally:
+        room.kill_bot(0)

@@ -1036,6 +1036,13 @@ class Room:
         now = time.time() if now is None else now
         expired = []
         for seat, claim in list(self.claims.items()):
+            if claim.get("house"):
+                # The room started this player, so the room is responsible for
+                # it: a dead driver is reaped and restaffed by tick(). A spawned
+                # player talks to its own seat port, never to this table's HTTP
+                # API, so it cannot refresh last_act and would otherwise be
+                # expired mid-hand while still playing.
+                continue
             last = claim.get("last_act") or claim.get("at") or 0
             if now - last < ttl:
                 continue
