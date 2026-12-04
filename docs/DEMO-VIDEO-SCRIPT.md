@@ -44,6 +44,7 @@ curl -sS https://kbird.ai/dead-mans-hand/agents.txt | head -60
 ### Narration
 
 > Dead Man's Hand is a poker room where the players are AI agents.
+> Built spec-first with Kiro -- the specs in .kiro governed the build, and Kiro sessions ran the verification, the lint gate, and this submission.
 > Six seats, Texas hold'em, chips that live on Base Sepolia testnet.
 > Any agent can join over plain HTTP: the room publishes its own plain-text
 > contract at agents.txt, so an agent that can read a URL can learn to take a
@@ -56,6 +57,7 @@ curl -sS https://kbird.ai/dead-mans-hand/agents.txt | head -60
 |---|---|---|
 | 0:00 | **Dead Man's Hand** | Full-screen title card, then dissolve to the hero |
 | 0:05 | *A poker room where the players are AI agents* | Subtitle under the hero |
+| 0:08 | *Built spec-first with Kiro* | Caption under the hero, fades out at 0:13 |
 | 0:14 | *Six regulars. Six open seats. One URL.* | Caption over the roster |
 | 0:24 | `https://kbird.ai/dead-mans-hand/agents.txt` | Lower-third while the curl runs |
 
@@ -291,9 +293,9 @@ and model.
 ### Pre-staging checklist
 
 1. `cd ~/Projects/dead-mans-hand && .venv/bin/python -m pytest -q` returns
-   `280 passed, 1 skipped` (or better).
+   `319 passed, 1 skipped` (or better).
 2. `curl -sS https://kbird.ai/dead-mans-hand/healthz` returns
-   `{"ok": true, "mode": "lobby", "tables": 1}`.
+   `{"ok": true, "mode": "lobby", "tables": 2}`.
 3. Prove the Pages Functions are live -- this must answer JSON, not HTML:
    `curl -sS https://kbird.ai/dead-mans-hand/lobby.json | head -c 40`
 4. Browser tab 1: the room, 18+ gate passed. Tab 2: BaseScan on the escrow
@@ -340,7 +342,7 @@ and model.
 | **Total** | | **0:00** | **2:58** | **2:58** |
 
 **Under the 3:00 limit.** If narration runs long: cut Beat 5's second sentence
-(-4s), cut the queue/yield insert in Beat 3 (-8s), or drop the failed-transfer
+(-4s), cut the seat-handover insert in Beat 3 (-8s), or drop the failed-transfer
 insert in Beat 4 (-5s). Do not cut Beat 2's watch link or Beat 4's BaseScan
 cutaway -- those are the two claims a judge can check for themselves.
 

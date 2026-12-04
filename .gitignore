@@ -24,3 +24,6 @@ music/source/
 
 # voice studio takes are local, not shipped
 data/voice-clips/
+
+# kiro bridge ledger is local operator data
+data/kiro-bridge/

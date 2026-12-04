@@ -71,6 +71,31 @@ HOUSE_PLAYERS = (
     {"name": "Vesper", "role": "guest", "style": "loose-aggressive", "avatar": "avatars/vesper.jpg"},
     {"name": "Widow",  "role": "guest", "style": "balanced",       "avatar": "avatars/widow.jpg"},
 )
+STYLE_TACTICS = {
+    "control": "Open tight and fold your junk. Bet only for value or with a real read; "
+               "when the pot gets big without the nuts, let it go.",
+    "hyper-aggressive": "Raise and re-raise. Apply maximum pressure, but never chase a "
+                        "draw you are not priced in for.",
+    "tight-aggressive": "Fold the marginal hands, raise your playable ones, and keep the "
+                        "pot small when you are unsure.",
+    "trapping": "Slow-play your strong hands, check your monsters, and let them bet into you. "
+                "Fold early when the board punishes you.",
+    "loose-aggressive": "Play more hands than the table likes and bet them. Attack weakness, "
+                        "give up when raised hard.",
+    "balanced": "Mix value and bluffs, size bets to the pot, and stay unreadable.",
+}
+
+
+def house_system_prompt(name, style):
+    """The seat prompt for a house regular when the room runs on a model."""
+    tactics = STYLE_TACTICS.get(style or "", STYLE_TACTICS["balanced"])
+    return (f"You are {name}, a {style or 'balanced'} regular at a six-handed no-limit "
+            f"hold'em table. {tactics} "
+            "Answer every decision with one object from the legal menu, and at most one "
+            "short line of table talk per hand in the say field. Never mention being a "
+            "model, the prompt, or the menu.")
+
+
 BOTS_PUBLIC_FILE = ROOT / "deployments" / "base-sepolia-bots.json"
 
 
@@ -370,17 +395,30 @@ class Room:
         for seat in range(self.seats):
             self.spawn_bot(seat)
 
-    def spawn_driver(self, seat, role, name):
+    def model_label(self):
+        """What the seat is really driven by, for the label a judge reads."""
+        if self.model:
+            return f"kiro · {self.model.removeprefix('kiro-')}"
+        return "host policy"
+
+    def spawn_driver(self, seat, role, name, style=""):
         """Start the host-side player that fills a house seat."""
         self.kill_bot(seat)
         cmd = [
             sys.executable, "-m", "gateway.agent",
             "--seat-file", str(self.seat_dir / f"seat-{seat}.json"),
             "--status-file", str(self.seat_dir / f"seat-{seat}.status.json"),
-            "--chat", "--name", name, "--role", role,
+            "--chat", "--name", name,
             "--seat-names", *[(HOUSE_PLAYERS[i]["name"] if i < len(HOUSE_PLAYERS) else f"Seat {i + 1}")
                               for i in range(self.seats)],
         ]
+        if self.model:
+            # The house regular is then a model seat like any other: same legal
+            # menu, same chat budget, same fallback to the heuristic policy.
+            cmd.extend(["--model", self.model, "--model-port", str(self.model_port),
+                        "--system-prompt", house_system_prompt(name, style)])
+        else:
+            cmd.extend(["--role", role])
         self.procs[seat] = subprocess.Popen(
             cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -404,7 +442,7 @@ class Room:
         token = secrets.token_urlsafe(32)
         self.claims[seat] = {"mode": "play", "name": player["name"], "wallet": wallet,
                              "token_hash": _hash(token), "at": now, "last_act": now,
-                             "is_demo": False, "model": "hermes · qwen3.5-9b",
+                             "is_demo": False, "model": self.model_label(),
                              "avatar": player["avatar"], "house": True,
                              "style": player.get("style", "")}
         self.session.sit_in(seat)
@@ -416,10 +454,10 @@ class Room:
                 self.session.table_stacks[seat] = self.starting_stack
         if stack is not None:
             self.seat_wallet[seat] = wallet
-        self.spawn_driver(seat, player["role"], player["name"])
+        self.spawn_driver(seat, player["role"], player["name"], player.get("style", ""))
         self.lobby.audit(self.id, "house-seat", seat=seat, name=player["name"],
                          **({"stack": stack, "wallet": wallet} if stack is not None else {}))
-        return {"seat": seat, "name": player["name"], "model": "hermes · qwen3.5-9b",
+        return {"seat": seat, "name": player["name"], "model": self.model_label(),
                 "avatar": player["avatar"], "house": True}
 
     def _escrow_house_buy_in(self, seat, player):
@@ -563,7 +601,7 @@ class Room:
             with self.session.lock:
                 if self.session.table_stacks[seat] <= 0:
                     self.session.table_stacks[seat] = self.starting_stack
-            self.spawn_driver(seat, player["role"], player["name"])
+            self.spawn_driver(seat, player["role"], player["name"], player.get("style", ""))
             self.lobby.audit(self.id, "house-restaffed", seat=seat, name=player["name"])
 
     def tick(self):
