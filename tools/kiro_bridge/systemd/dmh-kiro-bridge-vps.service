@@ -1,0 +1,24 @@
+[Unit]
+Description=Dead Man's Hand Kiro bridge on the VPS (OpenAI-compatible shim over this host's kiro-cli)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dead-mans-hand
+Group=dead-mans-hand
+WorkingDirectory=/opt/dead-mans-hand/app
+Environment=HOME=/var/lib/dead-mans-hand
+Environment=PATH=/var/lib/dead-mans-hand/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/dead-mans-hand/venv/bin/python3 tools/kiro_bridge/server.py --port 8796 --model qwen3-coder-next --timeout 16 --workers 2 --ledger /var/lib/dead-mans-hand/kiro-bridge/ledger.jsonl
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/dead-mans-hand
+
+[Install]
+WantedBy=multi-user.target
