@@ -191,18 +191,17 @@ session pointed at the public host — record against a local lobby instead.
 
 ## The front door
 
-`https://kbird.ai/dead-mans-hand/` is served by a Worker, not by the kbird site
-build: the landing page was written for the submission and lives in
-`frontdoor/landing.html`, so routing it is a smaller change than redeploying the
-whole site to carry one file. `frontdoor/wrangler.toml` binds the route
-`kbird.ai/dead-mans-hand*` with a text-module import of the page.
+`https://kbird.ai/dead-mans-hand/` is a same-origin proxy to the room, served by
+the kbird site's Pages Function `site/dist/functions/dead-mans-hand/[[path]].js`:
+it rewrites `/dead-mans-hand/*` onto `https://deadmanshand.pages.dev/*` so wallet
+extensions inject `window.ethereum` on the page the player signs in from, and so
+the SIWE calls and the table event stream ride the same origin. It also refuses
+visitors in Washington state with a 403.
 
-```sh
-cd frontdoor && npx wrangler deploy   # a Worker: binds the routes, uploads the page
-```
+Consequence worth remembering: when the account's Function quota is spent, that
+route stops answering and Pages falls back to the site's own shell, which looks
+exactly like a missing page. It is not — the Function is simply not running.
 
-Refresh path: edit `frontdoor/landing.html`, `npx wrangler deploy`, then
-`curl -s https://kbird.ai/dead-mans-hand/ | grep -o "Take a seat"`. The page
-fetches its css, covers and tracks from the kbird root (`/dmh.css`,
-`/dmh-track-*.opus`), which the site build already publishes, and it embeds the
-live table from `https://deadmanshand.pages.dev/`.
+A Worker (`frontdoor/`) briefly duplicated this route while the quota was out.
+It has been retired: redeploying it would shadow the Function and serve the
+landing copy instead of the room. Do not re-enable it.
